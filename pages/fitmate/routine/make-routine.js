@@ -1,6 +1,6 @@
 
 import Layout from "@/components/layout/Layout";
-import { ChevronDown, Option, CheckCircle2, MoreVertical, Plus, Trash2, Timer, Check, X, Dumbbell, Calendar, Save, Filter, Search, ArrowRight, Download, FileText, History, Info, Clock, Sparkles } from "lucide-react";
+import { ChevronDown, Option, CheckCircle2, MoreVertical, Plus, Trash2, Timer, Check, X, Dumbbell, Calendar, Save, Filter, Search, ArrowRight, Download, FileText, History, Info, Clock, Sparkles, Loader2, Camera, Globe } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
 import fitmateService from "../../../services/fitmate.service";
@@ -10,6 +10,300 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 // --- Sub-components ---
+
+const AddExerciseModal = ({ isOpen, onClose, onSuccess, trainings, bodyParts, musclesAll }) => {
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+    const [form, setForm] = useState({ name: "", description: "", training: "", bodyPart: "", targetMuscles: [], equipments: [], status: "ACTIVE", unit: "reps" });
+    const [filteredMuscles, setFilteredMuscles] = useState([]);
+
+    // Thumbnail state
+    const [thumbnailFile, setThumbnailFile] = useState(null);
+    const [thumbnailPreview, setThumbnailPreview] = useState(null);
+    const [showUrlInput, setShowUrlInput] = useState(false);
+    const [urlInput, setUrlInput] = useState('');
+    const [urlError, setUrlError] = useState('');
+    const [urlLoading, setUrlLoading] = useState(false);
+
+    useEffect(() => {
+        if (isOpen) {
+            setForm({ name: "", description: "", training: "", bodyPart: "", targetMuscles: [], equipments: [], status: "ACTIVE", unit: "reps" });
+            setFilteredMuscles([]);
+            setError('');
+            setThumbnailFile(null);
+            setThumbnailPreview(null);
+            setShowUrlInput(false);
+            setUrlInput('');
+            setUrlError('');
+        }
+    }, [isOpen]);
+
+    useEffect(() => {
+        if (form.bodyPart && musclesAll) {
+            setFilteredMuscles(musclesAll.filter(m => m.bodyPart?.name === form.bodyPart));
+        } else {
+            setFilteredMuscles([]);
+        }
+    }, [form.bodyPart, musclesAll]);
+
+    const toggleSelection = (field, value) => {
+        setForm(prev => {
+            const current = prev[field];
+            return { ...prev, [field]: current.includes(value) ? current.filter(i => i !== value) : [...current, value] };
+        });
+    };
+
+    const handleFileChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setThumbnailFile(file);
+        setThumbnailPreview(URL.createObjectURL(file));
+        setShowUrlInput(false);
+        setUrlError('');
+    };
+
+    const handleUrlSubmit = async () => {
+        const url = urlInput.trim();
+        if (!url) return;
+        setUrlError('');
+        setUrlLoading(true);
+        try {
+            const response = await fetch(`/api/proxy-image?url=${encodeURIComponent(url)}`);
+            if (!response.ok) {
+                const err = await response.json().catch(() => ({}));
+                throw new Error(err.error || 'Could not fetch the image.');
+            }
+            const blob = await response.blob();
+            if (!blob.type.startsWith('image/')) throw new Error('URL does not point to an image.');
+            const ext = blob.type.split('/')[1] || 'jpg';
+            const file = new File([blob], `thumbnail.${ext}`, { type: blob.type });
+            setThumbnailFile(file);
+            setThumbnailPreview(URL.createObjectURL(blob));
+            setShowUrlInput(false);
+            setUrlInput('');
+        } catch (err) {
+            setUrlError(err.message);
+        } finally {
+            setUrlLoading(false);
+        }
+    };
+
+    const handleSubmit = async (e) => {
+        e?.preventDefault();
+        setError('');
+        setLoading(true);
+        try {
+            const payload = [{
+                name: form.name, description: form.description,
+                training: { name: form.training }, bodyPart: { name: form.bodyPart },
+                targetMuscles: form.targetMuscles.map(m => ({ name: m })),
+                equipments: form.equipments, status: form.status, unit: form.unit
+            }];
+            const res = await fitmateService.addExercise(payload);
+
+            // Upload thumbnail if one was selected
+            if (thumbnailFile) {
+                try {
+                    const created = res?.data?.[0] || res?.data?.content?.[0] || res?.data;
+                    const refId = created?.refId || (Array.isArray(created) ? created[0]?.refId : null);
+                    if (refId) {
+                        const formData = new FormData();
+                        formData.append('files', thumbnailFile);
+                        await fitmateService.uploadThumbnail(refId, formData);
+                    }
+                } catch (thumbErr) {
+                    console.error('Thumbnail upload failed (exercise still created):', thumbErr);
+                }
+            }
+
+            onSuccess(form.name);
+            onClose();
+        } catch (err) {
+            console.error(err);
+            setError("Failed to create exercise. Please try again.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <AnimatePresence>
+            {isOpen && (
+                <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
+                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="fixed inset-0 bg-slate-900/60 backdrop-blur-md" />
+                    <motion.div
+                        initial={{ scale: 0.9, opacity: 0, y: 20 }}
+                        animate={{ scale: 1, opacity: 1, y: 0 }}
+                        exit={{ scale: 0.9, opacity: 0, y: 20 }}
+                        className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden"
+                    >
+                        <div className="p-6 border-b border-gray-100 flex justify-between items-center">
+                            <div>
+                                <h2 className="text-xl font-bold text-gray-800">New Exercise</h2>
+                                <p className="text-sm text-gray-400 mt-0.5">Add it to your library and use it right away</p>
+                            </div>
+                            <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 rounded-xl hover:bg-gray-100"><X size={20} /></button>
+                        </div>
+
+                        <form onSubmit={handleSubmit} className="overflow-y-auto max-h-[65vh] p-6 space-y-5">
+
+                            {/* Thumbnail picker */}
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Thumbnail <span className="font-normal normal-case text-gray-400">(optional)</span></label>
+                                <div className="relative group rounded-2xl overflow-hidden border border-gray-200 bg-gray-50" style={{ aspectRatio: '16/6' }}>
+                                    {thumbnailPreview ? (
+                                        <img src={thumbnailPreview} alt="Preview" className="w-full h-full object-cover" />
+                                    ) : (
+                                        <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-gray-300">
+                                            <Dumbbell size={28} />
+                                            <span className="text-xs text-gray-400 font-medium">Upload a thumbnail or paste an image URL</span>
+                                        </div>
+                                    )}
+
+                                    {/* Hover actions */}
+                                    <div className={`absolute inset-0 flex items-center justify-center gap-3 transition-opacity duration-200
+                                        ${showUrlInput ? 'opacity-0 pointer-events-none' : 'bg-black/30 opacity-0 group-hover:opacity-100'}`}>
+                                        <label className="p-2.5 bg-white/90 rounded-full cursor-pointer hover:bg-white transition-colors shadow-md" title="Upload from file">
+                                            <input type="file" className="hidden" accept="image/*" onChange={handleFileChange} />
+                                            <Camera size={16} className="text-gray-700" />
+                                        </label>
+                                        <button type="button"
+                                            onClick={() => { setShowUrlInput(true); setUrlError(''); setUrlInput(''); }}
+                                            className="p-2.5 bg-white/90 rounded-full hover:bg-white transition-colors shadow-md text-gray-700"
+                                            title="Paste image URL">
+                                            <Globe size={16} />
+                                        </button>
+                                        {thumbnailPreview && (
+                                            <button type="button"
+                                                onClick={() => { setThumbnailFile(null); setThumbnailPreview(null); }}
+                                                className="p-2.5 bg-white/90 rounded-full hover:bg-white transition-colors shadow-md text-red-500"
+                                                title="Remove thumbnail">
+                                                <X size={16} />
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {/* URL input overlay */}
+                                    {showUrlInput && (
+                                        <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center p-5 gap-3">
+                                            <p className="text-white text-xs font-bold tracking-wide uppercase">Paste image URL</p>
+                                            <div className="flex gap-2 w-full">
+                                                <input
+                                                    autoFocus
+                                                    type="url"
+                                                    value={urlInput}
+                                                    onChange={e => { setUrlInput(e.target.value); setUrlError(''); }}
+                                                    onKeyDown={e => e.key === 'Enter' && handleUrlSubmit()}
+                                                    placeholder="https://example.com/image.jpg"
+                                                    className="flex-1 text-xs px-3 py-2 rounded-lg border-none outline-none min-w-0"
+                                                />
+                                                <button type="button" onClick={handleUrlSubmit}
+                                                    disabled={urlLoading || !urlInput.trim()}
+                                                    className="p-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg disabled:opacity-50 shrink-0">
+                                                    {urlLoading ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                                </button>
+                                                <button type="button"
+                                                    onClick={() => { setShowUrlInput(false); setUrlInput(''); setUrlError(''); }}
+                                                    className="p-2 bg-white/20 hover:bg-white/30 text-white rounded-lg shrink-0">
+                                                    <X size={14} />
+                                                </button>
+                                            </div>
+                                            {urlError && <p className="text-red-300 text-[10px] text-center leading-snug">{urlError}</p>}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="w-full h-px bg-gray-100" />
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Exercise Name *</label>
+                                    <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="w-full rounded-xl border-gray-200 focus:border-blue-500 focus:ring-blue-500 text-sm" placeholder="e.g. Incline Bench Press" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Training Type *</label>
+                                    <select required value={form.training} onChange={e => setForm({ ...form, training: e.target.value })} className="w-full rounded-xl border-gray-200 focus:border-blue-500 focus:ring-blue-500 text-sm">
+                                        <option value="">Select Type</option>
+                                        {trainings.map((t, i) => <option key={i} value={t.name}>{t.name}</option>)}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Measure By</label>
+                                <div className="flex gap-2">
+                                    {['reps', 'weight', 'time'].map(u => (
+                                        <button key={u} type="button" onClick={() => setForm({ ...form, unit: u })}
+                                            className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-all border ${form.unit === u ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300'}`}>
+                                            {u.charAt(0).toUpperCase() + u.slice(1)}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Description</label>
+                                <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className="w-full rounded-xl border-gray-200 focus:border-blue-500 focus:ring-blue-500 text-sm" rows="2" placeholder="Optional instructions..." />
+                            </div>
+
+                            <div className="w-full h-px bg-gray-100" />
+
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Target Body Part *</label>
+                                <select required value={form.bodyPart} onChange={e => setForm({ ...form, bodyPart: e.target.value, targetMuscles: [] })} className="w-full rounded-xl border-gray-200 focus:border-blue-500 focus:ring-blue-500 text-sm mb-4">
+                                    <option value="">Select Body Part</option>
+                                    {bodyParts.map((b, i) => <option key={i} value={b.name}>{b.name}</option>)}
+                                </select>
+                                {form.bodyPart && (
+                                    <div>
+                                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Target Muscles ({form.targetMuscles.length})</label>
+                                        <div className="flex flex-wrap gap-2 p-3 bg-gray-50 rounded-xl max-h-32 overflow-y-auto">
+                                            {filteredMuscles.length > 0 ? filteredMuscles.map((m, i) => {
+                                                const isActive = form.targetMuscles.includes(m.name);
+                                                return (
+                                                    <button key={i} type="button" onClick={() => toggleSelection('targetMuscles', m.name)}
+                                                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${isActive ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-gray-600 border border-gray-200 hover:border-blue-300'}`}>
+                                                        {m.name}
+                                                    </button>
+                                                );
+                                            }) : <p className="text-gray-400 text-sm italic">No muscles found for this body part.</p>}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Equipment Needed</label>
+                                <div className="flex flex-wrap gap-2">
+                                    {['Body Weight', 'Dumbbell', 'Barbell Bar', 'Weights', 'Cable', 'Machine', 'Kettlebell'].map((eq, i) => {
+                                        const isActive = form.equipments.includes(eq);
+                                        return (
+                                            <button key={i} type="button" onClick={() => toggleSelection('equipments', eq)}
+                                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${isActive ? 'bg-gray-800 text-white shadow-md' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'}`}>
+                                                {eq}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {error && <p className="text-red-500 text-sm font-medium bg-red-50 px-4 py-3 rounded-xl">{error}</p>}
+                        </form>
+
+                        <div className="p-6 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/50">
+                            <button onClick={onClose} className="px-5 py-2.5 text-gray-600 font-medium hover:bg-gray-100 rounded-xl transition-colors">Cancel</button>
+                            <button onClick={handleSubmit} disabled={loading} className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-200 flex items-center gap-2 disabled:opacity-70 transition-all">
+                                {loading ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
+                                Save Exercise
+                            </button>
+                        </div>
+                    </motion.div>
+                </div>
+            )}
+        </AnimatePresence>
+    );
+};
 
 const GenerateRoutineModal = ({ isOpen, onClose, onGenerate, trainings, bodyParts }) => {
     const [trainingType, setTrainingType] = useState('Weight Training');
@@ -366,13 +660,15 @@ const UnifiedRoutineBuilder = ({
     handleDownloadPDF,
     showSuccess,
     successMessage,
-    setShowSuccess
+    setShowSuccess,
+    onExerciseAdded
 }) => {
     const { user } = useAuth();
     const [selectedBodyPart, setSelectedBodyPart] = useState(null);
     const [selectedMuscle, setSelectedMuscle] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [isGeneratorOpen, setIsGeneratorOpen] = useState(false);
+    const [isAddExerciseOpen, setIsAddExerciseOpen] = useState(false);
     const [historyPanel, setHistoryPanel] = useState({ open: false, exercise: null, data: [], loading: false });
 
     const openHistory = async (exerciseName) => {
@@ -523,6 +819,15 @@ const UnifiedRoutineBuilder = ({
                 {/* Explorer */}
                 <div className="col-span-4 border-r border-gray-200 bg-white flex flex-col overflow-hidden">
                     <div className="p-4 border-b border-gray-100 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-black text-gray-400 uppercase tracking-widest">Exercise Library</span>
+                            <button
+                                onClick={() => setIsAddExerciseOpen(true)}
+                                className="flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 hover:bg-blue-50 px-2.5 py-1.5 rounded-lg transition-colors"
+                            >
+                                <Plus size={13} /> New Exercise
+                            </button>
+                        </div>
                         <div className="relative">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
                             <input
@@ -538,23 +843,35 @@ const UnifiedRoutineBuilder = ({
 
                     <div className="flex-1 overflow-y-auto p-4 content-start">
                         <div className="grid grid-cols-2 gap-3">
-                            {exercises
-                                .filter(e => {
-                                    // 1. Search Query
+                            {(() => {
+                                const filtered = exercises.filter(e => {
                                     if (searchQuery && !e.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
-
-                                    // 2. Training Type (Always filter by this if selected)
                                     if (routine.training?.name && e.training?.name !== routine.training.name) return false;
-
-                                    // 3. Body Part (Incremental)
                                     if (selectedBodyPart && e.bodyPart?.name !== selectedBodyPart) return false;
-
-                                    // 4. Muscle (Incremental)
                                     if (selectedMuscle && !e.targetMuscles?.some(m => m.name === selectedMuscle)) return false;
-
                                     return true;
-                                })
-                                .map((ex) => <ExerciseGridItem key={ex.refId || Math.random()} name={ex.name} refId={ex.refId} onClick={() => addToCart(ex)} />)}
+                                });
+
+                                if (filtered.length === 0) {
+                                    return (
+                                        <div className="col-span-2 flex flex-col items-center justify-center py-12 text-center gap-3">
+                                            <Dumbbell size={32} className="text-gray-200" />
+                                            <p className="text-sm text-gray-400">No exercises found.</p>
+                                            <button
+                                                onClick={() => setIsAddExerciseOpen(true)}
+                                                className="flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-xl transition-colors"
+                                            >
+                                                <Plus size={13} />
+                                                {searchQuery ? `Add "${searchQuery}"` : 'Add New Exercise'}
+                                            </button>
+                                        </div>
+                                    );
+                                }
+
+                                return filtered.map((ex) => (
+                                    <ExerciseGridItem key={ex.refId || Math.random()} name={ex.name} refId={ex.refId} onClick={() => addToCart(ex)} />
+                                ));
+                            })()}
                         </div>
                     </div>
                 </div>
@@ -577,8 +894,15 @@ const UnifiedRoutineBuilder = ({
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <div className="flex justify-between items-start">
-                                                <h3 className="font-bold text-lg text-gray-800 truncate pr-4">{exIdx + 1}. {item.exercise}</h3>
-                                                <div className="flex items-center gap-1">
+                                                <div className="flex items-center gap-2 flex-1 min-w-0 pr-2">
+                                                    <h3 className="font-bold text-lg text-gray-800 truncate">{exIdx + 1}. {item.exercise}</h3>
+                                                    {item.sets.filter(s => s.completed).length > 0 && (
+                                                        <span className="shrink-0 text-[10px] font-black px-2 py-0.5 bg-green-100 text-green-600 rounded-full whitespace-nowrap">
+                                                            {item.sets.filter(s => s.completed).length}/{item.sets.length}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-1 shrink-0">
                                                     <button onClick={() => openHistory(item.exercise)} className="text-gray-300 hover:text-blue-500 transition-colors p-1"><History size={18} /></button>
                                                     <button onClick={() => removeFromCart(exIdx)} className="text-gray-300 hover:text-red-500 transition-colors p-1"><Trash2 size={18} /></button>
                                                 </div>
@@ -601,47 +925,98 @@ const UnifiedRoutineBuilder = ({
                                     </div>
 
                                     <div className="border-t border-gray-100">
-                                        <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-gray-50/50 text-[10px] font-bold text-gray-400 uppercase tracking-widest text-center">
-                                            <div className="col-span-1">Set</div>
-                                            <div className={item.exerciseUnit === 'reps' ? 'col-span-5' : 'col-span-3'}>
-                                                {item.exerciseUnit === 'weight' ? 'Weight' : item.exerciseUnit === 'time' ? 'Time' : 'Reps'}
-                                            </div>
-                                            {item.exerciseUnit !== 'reps' && <div className="col-span-2">Reps</div>}
-                                            <div className="col-span-6">Actions</div>
+                                        {/* Column hints */}
+                                        <div className="flex items-center px-5 py-1.5 bg-gray-50/80 border-b border-gray-100">
+                                            <span className="w-6 shrink-0" />
+                                            <span className="flex-1 text-[10px] font-black text-gray-400 uppercase tracking-widest pl-8">
+                                                {item.exerciseUnit === 'weight' ? 'Weight' : item.exerciseUnit === 'time' ? 'Duration' : 'Reps'}
+                                            </span>
+                                            {item.exerciseUnit !== 'reps' && (
+                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mr-24">Reps</span>
+                                            )}
                                         </div>
-                                        <div className="divide-y divide-gray-50">
-                                            {item.sets.map((set, setIdx) => (
-                                                <div key={set.id} className={`grid grid-cols-12 gap-2 px-4 py-2 items-center text-center ${set.completed ? 'bg-green-50/50' : 'bg-white'}`}>
-                                                    <div className="col-span-1 font-bold text-blue-600 text-sm">{setIdx + 1}</div>
-                                                    <div className={`${item.exerciseUnit === 'reps' ? 'col-span-5' : 'col-span-3'} flex items-center justify-center gap-1`}>
-                                                        <input type="number" className="w-16 bg-gray-100 border-none rounded-md py-1 text-center font-bold text-gray-700 text-sm" value={set.weight} onChange={(e) => handleUpdateSet(exIdx, setIdx, 'weight', e.target.value)} placeholder="0" />
-                                                        <button
-                                                            onClick={() => {
-                                                                const units = item.exerciseUnit === 'weight' ? ['KG', 'LB'] :
-                                                                    item.exerciseUnit === 'time' ? ['min', 'HR', 'sec'] :
-                                                                        ['REPS'];
-                                                                const currentIndex = units.indexOf(set.unit);
-                                                                const nextIndex = (currentIndex + 1) % units.length;
-                                                                handleUpdateSet(exIdx, setIdx, 'unit', units[nextIndex]);
-                                                            }}
-                                                            className="text-[10px] font-bold text-gray-400 hover:text-blue-600 uppercase"
-                                                        >
-                                                            {set.unit}
-                                                        </button>
-                                                    </div>
-                                                    {item.exerciseUnit !== 'reps' && (
-                                                        <div className="col-span-2">
-                                                            <input type="number" className="w-full bg-gray-100 border-none rounded-md py-1 text-center font-bold text-gray-700 text-sm" value={set.reps} onChange={(e) => handleUpdateSet(exIdx, setIdx, 'reps', e.target.value)} placeholder="0" />
-                                                        </div>
-                                                    )}
-                                                    <div className="col-span-6 flex justify-center gap-2">
-                                                        <button onClick={() => handleToggleSet(exIdx, setIdx)} className={`w-7 h-7 rounded-md flex items-center justify-center transition-all ${set.completed ? 'bg-green-500 text-white' : 'bg-gray-100 text-gray-400 hover:bg-green-100 hover:text-green-600'}`}><Check size={14} strokeWidth={3} /></button>
-                                                        <button onClick={() => removeSet(exIdx, setIdx)} className="w-7 h-7 rounded-md flex items-center justify-center bg-gray-100 text-gray-400 hover:bg-red-100 hover:text-red-500"><Trash2 size={12} /></button>
-                                                    </div>
+
+                                        {/* Set rows */}
+                                        {item.sets.map((set, setIdx) => (
+                                            <div key={set.id} className={`flex items-center gap-3 px-5 py-2.5 group transition-colors border-b border-gray-50 last:border-b-0
+                                                ${set.completed ? 'bg-green-50/50' : 'bg-white hover:bg-gray-50/40'}`}>
+
+                                                {/* Set badge */}
+                                                <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all
+                                                    ${set.completed ? 'bg-green-500 text-white' : 'bg-gray-100 text-gray-500 text-[11px] font-black'}`}>
+                                                    {set.completed ? <Check size={11} strokeWidth={3.5} /> : setIdx + 1}
                                                 </div>
-                                            ))}
-                                        </div>
-                                        <button onClick={() => handleAddSet(exIdx)} className="w-full py-2 bg-gray-50 hover:bg-gray-100 text-blue-600/70 font-semibold text-xs flex items-center justify-center gap-1 border-t"><Plus size={14} /> Add Set</button>
+
+                                                {/* Main value stepper */}
+                                                <div className={`flex items-center gap-1.5 flex-1 transition-opacity ${set.completed ? 'opacity-40' : ''}`}>
+                                                    <button type="button"
+                                                        onClick={() => handleUpdateSet(exIdx, setIdx, 'weight', String(Math.max(0, (Number(set.weight) || 0) - 1)))}
+                                                        className="w-6 h-6 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center text-base font-bold leading-none select-none shrink-0">−</button>
+                                                    <input
+                                                        type="number" min="0"
+                                                        value={set.weight}
+                                                        onChange={e => handleUpdateSet(exIdx, setIdx, 'weight', e.target.value)}
+                                                        className="w-14 text-center font-black text-base border-none bg-transparent focus:ring-0 focus:outline-none text-gray-800 p-0 tabular-nums"
+                                                        placeholder="0"
+                                                    />
+                                                    <button type="button"
+                                                        onClick={() => handleUpdateSet(exIdx, setIdx, 'weight', String((Number(set.weight) || 0) + 1))}
+                                                        className="w-6 h-6 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center text-base font-bold leading-none select-none shrink-0">+</button>
+                                                    <button type="button"
+                                                        onClick={() => {
+                                                            const units = item.exerciseUnit === 'weight' ? ['KG', 'LB'] : item.exerciseUnit === 'time' ? ['min', 'sec', 'HR'] : ['REPS'];
+                                                            handleUpdateSet(exIdx, setIdx, 'unit', units[(units.indexOf(set.unit) + 1) % units.length]);
+                                                        }}
+                                                        className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded text-[10px] font-black uppercase tracking-wider transition-colors shrink-0">
+                                                        {set.unit}
+                                                    </button>
+                                                </div>
+
+                                                {/* Reps (weight / time exercises) */}
+                                                {item.exerciseUnit !== 'reps' && (
+                                                    <div className={`flex items-center gap-1.5 transition-opacity ${set.completed ? 'opacity-40' : ''}`}>
+                                                        <span className="text-gray-200 font-black select-none text-lg">×</span>
+                                                        <button type="button"
+                                                            onClick={() => handleUpdateSet(exIdx, setIdx, 'reps', String(Math.max(0, (Number(set.reps) || 0) - 1)))}
+                                                            className="w-6 h-6 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center text-base font-bold leading-none select-none shrink-0">−</button>
+                                                        <input
+                                                            type="number" min="0"
+                                                            value={set.reps}
+                                                            onChange={e => handleUpdateSet(exIdx, setIdx, 'reps', e.target.value)}
+                                                            className="w-12 text-center font-black text-base border-none bg-transparent focus:ring-0 focus:outline-none text-gray-800 p-0 tabular-nums"
+                                                            placeholder="0"
+                                                        />
+                                                        <button type="button"
+                                                            onClick={() => handleUpdateSet(exIdx, setIdx, 'reps', String((Number(set.reps) || 0) + 1))}
+                                                            className="w-6 h-6 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center text-base font-bold leading-none select-none shrink-0">+</button>
+                                                        <span className="text-[10px] text-gray-400 font-bold shrink-0">reps</span>
+                                                    </div>
+                                                )}
+
+                                                {/* Done + delete */}
+                                                <div className="flex items-center gap-1.5 shrink-0 ml-1">
+                                                    <button type="button"
+                                                        onClick={() => handleToggleSet(exIdx, setIdx)}
+                                                        className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all
+                                                            ${set.completed
+                                                                ? 'bg-green-500 text-white shadow-md shadow-green-200 scale-105'
+                                                                : 'bg-gray-100 text-gray-300 hover:bg-green-100 hover:text-green-500 hover:scale-105'}`}>
+                                                        <Check size={16} strokeWidth={3} />
+                                                    </button>
+                                                    <button type="button"
+                                                        onClick={() => removeSet(exIdx, setIdx)}
+                                                        className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-200 hover:text-red-400 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all">
+                                                        <Trash2 size={12} />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ))}
+
+                                        {/* Add set */}
+                                        <button onClick={() => handleAddSet(exIdx)}
+                                            className="w-full py-3 text-blue-500 hover:text-blue-700 text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-blue-50/50 transition-colors">
+                                            <Plus size={13} /> Add Set
+                                        </button>
                                     </div>
                                 </div>
                             ))}
@@ -654,6 +1029,14 @@ const UnifiedRoutineBuilder = ({
             {showSuccess && <SuccessNotification message={successMessage} onClose={() => setShowSuccess(false)} />}
             <HistoryPanel isOpen={historyPanel.open} onClose={() => setHistoryPanel(prev => ({ ...prev, open: false }))} exerciseName={historyPanel.exercise} historyData={historyPanel.data} loading={historyPanel.loading} />
             <GenerateRoutineModal isOpen={isGeneratorOpen} onClose={() => setIsGeneratorOpen(false)} onGenerate={handleGenerateWorkout} trainings={trainings} bodyParts={bodyParts} />
+            <AddExerciseModal
+                isOpen={isAddExerciseOpen}
+                onClose={() => setIsAddExerciseOpen(false)}
+                onSuccess={(name) => { setIsAddExerciseOpen(false); onExerciseAdded(name); }}
+                trainings={trainings}
+                bodyParts={bodyParts}
+                musclesAll={muscles}
+            />
         </div>
     );
 };
@@ -726,6 +1109,20 @@ const FitmateMakeRoutine = () => {
         doc.save(`workout-${workoutDate}.pdf`);
     };
 
+    const refreshExercises = async () => {
+        try {
+            const exerciseRes = await fitmateService.getExercises(0, 500);
+            setExercises(exerciseRes.data?.content || exerciseRes.data || []);
+        } catch (error) { console.error("Failed to refresh exercises:", error); }
+    };
+
+    const handleExerciseAdded = async (name) => {
+        await refreshExercises();
+        setSuccessMessage(`"${name}" added to the library! Find it in the exercise list.`);
+        setShowSuccess(true);
+        setTimeout(() => setShowSuccess(false), 5000);
+    };
+
     const handleSubmit = async () => {
         if (!routine.training?.name || exerciseCart.length === 0) return alert("Please finish setup.");
         const drills = [];
@@ -754,6 +1151,7 @@ const FitmateMakeRoutine = () => {
             showSuccess={showSuccess}
             successMessage={successMessage}
             setShowSuccess={setShowSuccess}
+            onExerciseAdded={handleExerciseAdded}
         />
     );
 };

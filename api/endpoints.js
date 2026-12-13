@@ -16,6 +16,8 @@ export const ENDPOINTS = {
         DEPOSITS: '/cashflow/households/deposits/deposit',
         EXPENSES: '/cashflow/households/expenses/expense',
         EXPENSE_SEARCH: '/cashflow/households/expenses/expense/search',
+        CATEGORY: '/cashflow/categories/category',
+        CATEGORY_SEARCH: '/cashflow/categories/category/search',
         CATEGORIES: '/cashflow/categories/category/search',
         DASHBOARD: '/cashflow/dashboard',
         HOUSEHOLD_DASHBOARD: '/cashflow/dashboard/household',
@@ -23,6 +25,9 @@ export const ENDPOINTS = {
         HOUSEHOLD_ANALYTICS_BEHAVIOR: '/cashflow/households/analytics/behavior',
         HOUSEHOLD_ANALYTICS_DIAGNOSTIC: '/cashflow/households/analytics/diagnostic',
         HOUSEHOLD_ANALYTICS_PLANNING: '/cashflow/households/analytics/planning',
+        EXPORT_EXPENSES: '/cashflow/export/expenses',
+        EXPORT_EARNINGS: '/cashflow/export/earnings',
+        EXPORT_DEPOSITS: '/cashflow/export/deposits',
     },
     FITMATE: {
         BASE: '/fitmate',
@@ -51,7 +56,10 @@ export const ENDPOINTS = {
         NUTRITION_TRENDS_SUMMARY: '/fitmate/nutrition/summary/trends',
         NUTRITION_AI_BATCH_ESTIMATE: '/fitmate/nutrition/ai/batch-estimate',
         NUTRITION_AI_BATCH_ESTIMATE_STATUS: (requestId) => `/fitmate/nutrition/ai/batch-estimate/${requestId}`,
-        EXPORT_NUTRITION: (format) => `/fitmate/v1/export/nutrition/${format}`,
+        EXPORT_EXERCISES: '/fitmate/v1/export/exercises',
+        EXPORT_ROUTINES: '/fitmate/v1/export/routines',
+        EXPORT_DRILLS: '/fitmate/v1/export/drills',
+        EXPORT_NUTRITION: '/fitmate/v1/export/nutrition',
     },
     LEXIMENTOR: {
         BASE: '/leximentor',
@@ -70,5 +78,16 @@ export const ENDPOINTS = {
     WRITEWISE: {
         BASE: '/writewise',
         TOPICS: '/writewise/topics',
+    },
+    FLASHCARD: {
+        BASE: '/flashcard',
+        CATEGORIES: '/flashcard/api/v1/categories',
+        CATEGORY: (id) => `/flashcard/api/v1/categories/${id}`,
+        CATEGORY_SUBCATEGORIES: (id) => `/flashcard/api/v1/categories/${id}/subcategories`,
+        DECKS: '/flashcard/api/v1/decks',
+        DECK: (id) => `/flashcard/api/v1/decks/${id}`,
+        DECK_FLASHCARDS: (deckId) => `/flashcard/api/v1/decks/${deckId}/flashcards`,
+        DECK_FLASHCARDS_REORDER: (deckId) => `/flashcard/api/v1/decks/${deckId}/flashcards/reorder`,
+        FLASHCARD: (id) => `/flashcard/api/v1/flashcards/${id}`,
     }
 };

@@ -25,7 +25,8 @@ import {
     UserPlus,
     Shield,
     Zap,
-    Activity
+    Activity,
+    List
 } from "lucide-react";
 import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -190,7 +191,7 @@ const InviteMemberModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
     );
 };
 
-const AddBudgetModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
+const AddBudgetModal = ({ isOpen, onClose, onSuccess, householdRefId, categories = [] }) => {
     const [formData, setFormData] = useState({
         category: "",
         categoryRefId: "",
@@ -198,43 +199,27 @@ const AddBudgetModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
         period: "MONTHLY",
         budgetDate: new Date().toISOString().split('T')[0]
     });
-    const [categories, setCategories] = useState([]);
     const [filteredCategories, setFilteredCategories] = useState([]);
     const [showCategoryList, setShowCategoryList] = useState(false);
-    const [loadingCategories, setLoadingCategories] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
-
-    useEffect(() => {
-        if (isOpen) {
-            const fetchCategories = async () => {
-                setLoadingCategories(true);
-                try {
-                    const response = await householdService.searchCategories({});
-                    if (response?.data) {
-                        setCategories(response.data);
-                    }
-                } catch (err) {
-                    console.error("Failed to fetch categories:", err);
-                } finally {
-                    setLoadingCategories(false);
-                }
-            };
-            fetchCategories();
-        }
-    }, [isOpen]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
 
         if (name === "category") {
-            const filtered = categories.filter(cat =>
-                cat.name.toLowerCase().includes(value.toLowerCase())
-            );
+            const filtered = value.trim()
+                ? categories.filter(cat => cat.name.toLowerCase().includes(value.toLowerCase()))
+                : categories;
             setFilteredCategories(filtered);
             setShowCategoryList(true);
         }
+    };
+
+    const handleCategoryFocus = () => {
+        setFilteredCategories(categories);
+        setShowCategoryList(true);
     };
 
     const handleSelectCategory = (cat) => {
@@ -322,7 +307,7 @@ const AddBudgetModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
                                 name="category"
                                 value={formData.category}
                                 onChange={handleChange}
-                                onFocus={() => formData.category && setShowCategoryList(true)}
+                                onFocus={handleCategoryFocus}
                                 onBlur={() => setTimeout(() => setShowCategoryList(false), 200)}
                                 placeholder="e.g. Groceries, Rent..."
                                 className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-emerald-500/20 shadow-sm dark:text-white"
@@ -400,7 +385,7 @@ const AddBudgetModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
     );
 };
 
-const EditBudgetModal = ({ isOpen, onClose, onSuccess, budget, householdRefId }) => {
+const EditBudgetModal = ({ isOpen, onClose, onSuccess, budget, householdRefId, categories = [] }) => {
     const [formData, setFormData] = useState({
         category: "",
         categoryRefId: "",
@@ -408,10 +393,8 @@ const EditBudgetModal = ({ isOpen, onClose, onSuccess, budget, householdRefId })
         period: "MONTHLY",
         budgetDate: new Date().toISOString().split('T')[0]
     });
-    const [categories, setCategories] = useState([]);
     const [filteredCategories, setFilteredCategories] = useState([]);
     const [showCategoryList, setShowCategoryList] = useState(false);
-    const [loadingCategories, setLoadingCategories] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
 
@@ -426,25 +409,6 @@ const EditBudgetModal = ({ isOpen, onClose, onSuccess, budget, householdRefId })
             });
         }
     }, [isOpen, budget]);
-
-    useEffect(() => {
-        if (isOpen) {
-            const fetchCategories = async () => {
-                setLoadingCategories(true);
-                try {
-                    const response = await householdService.searchCategories({});
-                    if (response?.data) {
-                        setCategories(response.data);
-                    }
-                } catch (err) {
-                    console.error("Failed to fetch categories:", err);
-                } finally {
-                    setLoadingCategories(false);
-                }
-            };
-            fetchCategories();
-        }
-    }, [isOpen]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -763,7 +727,38 @@ const AddDepositModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
 };
 
 
-const AddExpenseModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
+const ItemTagInput = ({ items, onAdd, onRemove }) => {
+    const [val, setVal] = useState("");
+    const handleKeyDown = (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const v = val.trim();
+            if (v) { onAdd(v); setVal(""); }
+        }
+    };
+    return (
+        <div className="bg-white dark:bg-gray-800 rounded-2xl px-3 py-2 shadow-sm focus-within:ring-2 focus-within:ring-indigo-500/20 min-h-[52px] flex flex-wrap gap-2 items-center">
+            {items.map((item, idx) => (
+                <span key={idx} className="inline-flex items-center gap-1 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold px-3 py-1.5 rounded-full">
+                    {item}
+                    <button type="button" onClick={() => onRemove(idx)} className="hover:text-indigo-900 dark:hover:text-indigo-100 ml-0.5 flex items-center">
+                        <X size={12} />
+                    </button>
+                </span>
+            ))}
+            <input
+                type="text"
+                value={val}
+                onChange={e => setVal(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={items.length === 0 ? "Type item and press Enter..." : "Add more..."}
+                className="flex-1 min-w-[120px] bg-transparent border-none outline-none text-sm font-bold dark:text-white py-1 px-1 placeholder:font-normal placeholder:text-gray-400"
+            />
+        </div>
+    );
+};
+
+const AddExpenseModal = ({ isOpen, onClose, onSuccess, householdRefId, categories = [] }) => {
     const { user } = useAuth();
     const [formData, setFormData] = useState({
         category: "",
@@ -773,45 +768,30 @@ const AddExpenseModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
         description: "",
         type: "ONE_TIME",
         expenseFor: "FAMILY",
-        paymentMode: "UPI"
+        paymentMode: "UPI",
+        items: []
     });
-    const [categories, setCategories] = useState([]);
     const [filteredCategories, setFilteredCategories] = useState([]);
     const [showCategoryList, setShowCategoryList] = useState(false);
-    const [loadingCategories, setLoadingCategories] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
-
-    useEffect(() => {
-        if (isOpen) {
-            const fetchCategories = async () => {
-                setLoadingCategories(true);
-                try {
-                    const response = await categoryService.searchCategories({});
-                    if (response?.data) {
-                        setCategories(response.data);
-                    }
-                } catch (err) {
-                    console.error("Failed to fetch categories:", err);
-                } finally {
-                    setLoadingCategories(false);
-                }
-            };
-            fetchCategories();
-        }
-    }, [isOpen]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
 
         if (name === "category") {
-            const filtered = categories.filter(cat =>
-                cat.name.toLowerCase().includes(value.toLowerCase())
-            );
+            const filtered = value.trim()
+                ? categories.filter(cat => cat.name.toLowerCase().includes(value.toLowerCase()))
+                : categories;
             setFilteredCategories(filtered);
             setShowCategoryList(true);
         }
+    };
+
+    const handleCategoryFocus = () => {
+        setFilteredCategories(categories);
+        setShowCategoryList(true);
     };
 
     const handleSelectCategory = (cat) => {
@@ -822,6 +802,9 @@ const AddExpenseModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
         }));
         setShowCategoryList(false);
     };
+
+    const handleAddItem = (item) => setFormData(prev => ({ ...prev, items: [...prev.items, item] }));
+    const handleRemoveItem = (idx) => setFormData(prev => ({ ...prev, items: prev.items.filter((_, i) => i !== idx) }));
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -838,7 +821,8 @@ const AddExpenseModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
                 categoryRefId: formData.categoryRefId,
                 type: formData.type,
                 expenseFor: formData.expenseFor,
-                paymentMode: formData.paymentMode
+                paymentMode: formData.paymentMode,
+                items: formData.items
             }
         ];
 
@@ -854,7 +838,8 @@ const AddExpenseModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
                 description: "",
                 type: "ONE_TIME",
                 expenseFor: "FAMILY",
-                paymentMode: "UPI"
+                paymentMode: "UPI",
+                items: []
             });
         } catch (err) {
             console.error("Failed to log expense:", err);
@@ -869,136 +854,133 @@ const AddExpenseModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-sm animate-in fade-in duration-300">
             <div className="bg-white dark:bg-gray-800 rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-300">
-                <div className="bg-indigo-600 p-8 text-white relative">
+                <div className="bg-indigo-600 px-6 py-5 text-white relative">
                     <button
                         onClick={onClose}
-                        className="absolute top-6 right-6 p-2 hover:bg-white/20 rounded-xl transition-colors"
+                        className="absolute top-4 right-5 p-2 hover:bg-white/20 rounded-xl transition-colors"
                     >
-                        <X size={20} />
+                        <X size={18} />
                     </button>
-                    <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mb-4 backdrop-blur-md border border-white/30">
-                        <Plus size={32} />
+                    <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center mb-2 backdrop-blur-md border border-white/30">
+                        <Plus size={20} />
                     </div>
-                    <h2 className="text-2xl font-black tracking-tight uppercase">New Expense</h2>
-                    <p className="text-indigo-100 text-sm font-medium mt-1">Log a new spending in your household.</p>
+                    <h2 className="text-lg font-black tracking-tight uppercase">New Expense</h2>
+                    <p className="text-indigo-100 text-xs font-medium mt-0.5">Log a new spending in your household.</p>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-8 space-y-4 bg-gray-50 dark:bg-gray-900/50">
+                <form onSubmit={handleSubmit} className="p-5 space-y-2.5 bg-gray-50 dark:bg-gray-900/50">
                     {error && (
-                        <div className="bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 p-4 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-3 border border-rose-100 dark:border-rose-800">
+                        <div className="bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 p-3 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-3 border border-rose-100 dark:border-rose-800">
                             <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse" />
                             {error}
                         </div>
                     )}
 
-                    <div className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Amount</label>
-                                <input
-                                    required
-                                    type="number"
-                                    name="amount"
-                                    value={formData.amount}
-                                    onChange={handleChange}
-                                    placeholder="0.00"
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm dark:text-white"
-                                />
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Date</label>
-                                <input
-                                    required
-                                    type="date"
-                                    name="expenseDate"
-                                    value={formData.expenseDate}
-                                    onChange={handleChange}
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm dark:text-white"
-                                />
-                            </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Amount</label>
+                            <input
+                                required
+                                type="number"
+                                name="amount"
+                                value={formData.amount}
+                                onChange={handleChange}
+                                placeholder="0.00"
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm dark:text-white"
+                            />
                         </div>
-
-                        <div className="space-y-2 relative">
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Category</label>
-                            <div className="relative">
-                                <input
-                                    required
-                                    autoComplete="off"
-                                    type="text"
-                                    name="category"
-                                    value={formData.category}
-                                    onChange={handleChange}
-                                    onFocus={() => formData.category && setShowCategoryList(true)}
-                                    onBlur={() => setTimeout(() => setShowCategoryList(false), 200)}
-                                    placeholder="Select category..."
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm dark:text-white"
-                                />
-                                {showCategoryList && filteredCategories.length > 0 && (
-                                    <div className="absolute z-[110] left-0 right-0 mt-2 bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 max-h-48 overflow-y-auto overflow-x-hidden scrollbar-none animate-in slide-in-from-top-2 duration-200">
-                                        {filteredCategories.map((cat) => (
-                                            <button
-                                                key={cat.uuid || cat.refId}
-                                                type="button"
-                                                onClick={() => handleSelectCategory(cat)}
-                                                className="w-full text-left px-5 py-3 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors flex flex-col"
-                                            >
-                                                <span className="text-sm font-bold text-gray-800 dark:text-white">{cat.name}</span>
-                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{cat.status}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Date</label>
+                            <input
+                                required
+                                type="date"
+                                name="expenseDate"
+                                value={formData.expenseDate}
+                                onChange={handleChange}
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm dark:text-white"
+                            />
                         </div>
+                    </div>
 
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Type</label>
-                                <select
-                                    name="type"
-                                    value={formData.type}
-                                    onChange={handleChange}
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm appearance-none dark:text-white"
-                                >
-                                    <option value="ONE_TIME">One-time</option>
-                                    <option value="RECURRING">Recurring</option>
-                                </select>
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Expense For</label>
-                                <select
-                                    name="expenseFor"
-                                    value={formData.expenseFor}
-                                    onChange={handleChange}
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm appearance-none dark:text-white"
-                                >
-                                    <option value="FAMILY">Family</option>
-                                    <option value="PERSONAL">Personal</option>
-                                    <option value="OTHERS">Others</option>
-                                </select>
-                            </div>
+                    <div className="space-y-1 relative">
+                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Category</label>
+                        <div className="relative">
+                            <input
+                                required
+                                autoComplete="off"
+                                type="text"
+                                name="category"
+                                value={formData.category}
+                                onChange={handleChange}
+                                onFocus={handleCategoryFocus}
+                                onBlur={() => setTimeout(() => setShowCategoryList(false), 200)}
+                                placeholder="Select category..."
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm dark:text-white"
+                            />
+                            {showCategoryList && filteredCategories.length > 0 && (
+                                <div className="absolute z-[110] left-0 right-0 mt-2 bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 max-h-40 overflow-y-auto overflow-x-hidden scrollbar-none animate-in slide-in-from-top-2 duration-200">
+                                    {filteredCategories.map((cat) => (
+                                        <button
+                                            key={cat.uuid || cat.refId}
+                                            type="button"
+                                            onClick={() => handleSelectCategory(cat)}
+                                            className="w-full text-left px-4 py-2.5 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors flex flex-col"
+                                        >
+                                            <span className="text-sm font-bold text-gray-800 dark:text-white">{cat.name}</span>
+                                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{cat.status}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                         </div>
+                    </div>
 
-                        <div className="grid grid-cols-1 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Payment Mode</label>
-                                <select
-                                    name="paymentMode"
-                                    value={formData.paymentMode}
-                                    onChange={handleChange}
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm appearance-none dark:text-white"
-                                >
-                                    <option value="UPI">UPI</option>
-                                    <option value="INTERNET BANKING">Internet Banking</option>
-                                    <option value="DEBIT CARD">Debit Card</option>
-                                    <option value="CREDIT CARD">Credit Card</option>
-                                    <option value="CASH">Cash</option>
-                                    <option value="OTHERS">Others</option>
-                                </select>
-                            </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Type</label>
+                            <select
+                                name="type"
+                                value={formData.type}
+                                onChange={handleChange}
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm appearance-none dark:text-white"
+                            >
+                                <option value="ONE_TIME">One-time</option>
+                                <option value="RECURRING">Recurring</option>
+                            </select>
                         </div>
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Expense For</label>
+                            <select
+                                name="expenseFor"
+                                value={formData.expenseFor}
+                                onChange={handleChange}
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm appearance-none dark:text-white"
+                            >
+                                <option value="FAMILY">Family</option>
+                                <option value="PERSONAL">Personal</option>
+                                <option value="OTHERS">Others</option>
+                            </select>
+                        </div>
+                    </div>
 
-                        <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Payment Mode</label>
+                            <select
+                                name="paymentMode"
+                                value={formData.paymentMode}
+                                onChange={handleChange}
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm appearance-none dark:text-white"
+                            >
+                                <option value="UPI">UPI</option>
+                                <option value="INTERNET BANKING">Internet Banking</option>
+                                <option value="DEBIT CARD">Debit Card</option>
+                                <option value="CREDIT CARD">Credit Card</option>
+                                <option value="CASH">Cash</option>
+                                <option value="OTHERS">Others</option>
+                            </select>
+                        </div>
+                        <div className="space-y-1">
                             <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Description</label>
                             <input
                                 required
@@ -1007,18 +989,23 @@ const AddExpenseModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
                                 value={formData.description}
                                 onChange={handleChange}
                                 placeholder="What was this for?"
-                                className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm dark:text-white"
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-indigo-500/20 shadow-sm dark:text-white"
                             />
                         </div>
                     </div>
 
-                    <div className="pt-6">
+                    <div className="space-y-1">
+                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Items</label>
+                        <ItemTagInput items={formData.items} onAdd={handleAddItem} onRemove={handleRemoveItem} />
+                    </div>
+
+                    <div className="pt-2">
                         <button
                             disabled={isSubmitting}
                             type="submit"
-                            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white py-5 rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl shadow-indigo-100 transition-all active:scale-95 flex items-center justify-center gap-3"
+                            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white py-3.5 rounded-2xl font-black text-sm uppercase tracking-widest shadow-lg shadow-indigo-100 transition-all active:scale-95 flex items-center justify-center gap-3"
                         >
-                            {isSubmitting ? <Loader2 className="animate-spin" size={20} /> : <CheckCircle2 size={20} />}
+                            {isSubmitting ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle2 size={18} />}
                             {isSubmitting ? "Logging..." : "Log Expense"}
                         </button>
                     </div>
@@ -1028,7 +1015,7 @@ const AddExpenseModal = ({ isOpen, onClose, onSuccess, householdRefId }) => {
     );
 };
 
-const EditExpenseModal = ({ isOpen, onClose, onSuccess, expense, householdRefId }) => {
+const EditExpenseModal = ({ isOpen, onClose, onSuccess, expense, householdRefId, categories = [] }) => {
     const { user } = useAuth();
     const [formData, setFormData] = useState({
         category: "",
@@ -1038,12 +1025,11 @@ const EditExpenseModal = ({ isOpen, onClose, onSuccess, expense, householdRefId 
         description: "",
         type: "ONE_TIME",
         expenseFor: "FAMILY",
-        paymentMode: "UPI"
+        paymentMode: "UPI",
+        items: []
     });
-    const [categories, setCategories] = useState([]);
     const [filteredCategories, setFilteredCategories] = useState([]);
     const [showCategoryList, setShowCategoryList] = useState(false);
-    const [loadingCategories, setLoadingCategories] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
 
@@ -1057,29 +1043,11 @@ const EditExpenseModal = ({ isOpen, onClose, onSuccess, expense, householdRefId 
                 description: expense.description || "",
                 type: expense.type || "ONE_TIME",
                 expenseFor: expense.expenseFor || "FAMILY",
-                paymentMode: expense.paymentMode || "UPI"
+                paymentMode: expense.paymentMode || "UPI",
+                items: expense.items || []
             });
         }
     }, [isOpen, expense]);
-
-    useEffect(() => {
-        if (isOpen) {
-            const fetchCategories = async () => {
-                setLoadingCategories(true);
-                try {
-                    const response = await householdService.searchCategories({});
-                    if (response?.data) {
-                        setCategories(response.data);
-                    }
-                } catch (err) {
-                    console.error("Failed to fetch categories:", err);
-                } finally {
-                    setLoadingCategories(false);
-                }
-            };
-            fetchCategories();
-        }
-    }, [isOpen]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -1102,6 +1070,9 @@ const EditExpenseModal = ({ isOpen, onClose, onSuccess, expense, householdRefId 
         }));
         setShowCategoryList(false);
     };
+
+    const handleAddItem = (item) => setFormData(prev => ({ ...prev, items: [...prev.items, item] }));
+    const handleRemoveItem = (idx) => setFormData(prev => ({ ...prev, items: prev.items.filter((_, i) => i !== idx) }));
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -1119,7 +1090,8 @@ const EditExpenseModal = ({ isOpen, onClose, onSuccess, expense, householdRefId 
                 categoryRefId: formData.categoryRefId,
                 type: formData.type,
                 expenseFor: formData.expenseFor,
-                paymentMode: formData.paymentMode
+                paymentMode: formData.paymentMode,
+                items: formData.items
             }
         ];
 
@@ -1140,135 +1112,132 @@ const EditExpenseModal = ({ isOpen, onClose, onSuccess, expense, householdRefId 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-sm animate-in fade-in duration-300">
             <div className="bg-white dark:bg-gray-800 rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-300">
-                <div className="bg-amber-500 p-8 text-white relative">
+                <div className="bg-amber-500 px-6 py-5 text-white relative">
                     <button
                         onClick={onClose}
-                        className="absolute top-6 right-6 p-2 hover:bg-white/20 rounded-xl transition-colors"
+                        className="absolute top-4 right-5 p-2 hover:bg-white/20 rounded-xl transition-colors"
                     >
-                        <X size={20} />
+                        <X size={18} />
                     </button>
-                    <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mb-4 backdrop-blur-md border border-white/30">
-                        <Edit3 size={32} />
+                    <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center mb-2 backdrop-blur-md border border-white/30">
+                        <Edit3 size={20} />
                     </div>
-                    <h2 className="text-2xl font-black tracking-tight uppercase">Edit Expense</h2>
-                    <p className="text-amber-100 text-sm font-medium mt-1">Update the details of this transaction.</p>
+                    <h2 className="text-lg font-black tracking-tight uppercase">Edit Expense</h2>
+                    <p className="text-amber-100 text-xs font-medium mt-0.5">Update the details of this transaction.</p>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-8 space-y-4 bg-gray-50 dark:bg-gray-900/50">
+                <form onSubmit={handleSubmit} className="p-5 space-y-2.5 bg-gray-50 dark:bg-gray-900/50">
                     {error && (
-                        <div className="bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 p-4 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-3 border border-rose-100 dark:border-rose-800">
+                        <div className="bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 p-3 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-3 border border-rose-100 dark:border-rose-800">
                             <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse" />
                             {error}
                         </div>
                     )}
 
-                    <div className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Amount</label>
-                                <input
-                                    required
-                                    type="number"
-                                    name="amount"
-                                    value={formData.amount}
-                                    onChange={handleChange}
-                                    placeholder="0.00"
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm dark:text-white"
-                                />
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Date</label>
-                                <input
-                                    required
-                                    type="date"
-                                    name="expenseDate"
-                                    value={formData.expenseDate}
-                                    onChange={handleChange}
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm dark:text-white"
-                                />
-                            </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Amount</label>
+                            <input
+                                required
+                                type="number"
+                                name="amount"
+                                value={formData.amount}
+                                onChange={handleChange}
+                                placeholder="0.00"
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm dark:text-white"
+                            />
                         </div>
-
-                        <div className="space-y-2 relative">
-                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Category</label>
-                            <div className="relative">
-                                <input
-                                    required
-                                    autoComplete="off"
-                                    type="text"
-                                    name="category"
-                                    value={formData.category}
-                                    onChange={handleChange}
-                                    onFocus={() => formData.category && setShowCategoryList(true)}
-                                    onBlur={() => setTimeout(() => setShowCategoryList(false), 200)}
-                                    placeholder="Select category..."
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm dark:text-white"
-                                />
-                                {showCategoryList && filteredCategories.length > 0 && (
-                                    <div className="absolute z-[110] left-0 right-0 mt-2 bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 max-h-48 overflow-y-auto overflow-x-hidden scrollbar-none animate-in slide-in-from-top-2 duration-200">
-                                        {filteredCategories.map((cat) => (
-                                            <button
-                                                key={cat.uuid || cat.refId}
-                                                type="button"
-                                                onClick={() => handleSelectCategory(cat)}
-                                                className="w-full text-left px-5 py-3 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors flex flex-col"
-                                            >
-                                                <span className="text-sm font-bold text-gray-800 dark:text-white">{cat.name}</span>
-                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{cat.status}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Date</label>
+                            <input
+                                required
+                                type="date"
+                                name="expenseDate"
+                                value={formData.expenseDate}
+                                onChange={handleChange}
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm dark:text-white"
+                            />
                         </div>
+                    </div>
 
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Type</label>
-                                <select
-                                    name="type"
-                                    value={formData.type}
-                                    onChange={handleChange}
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm appearance-none dark:text-white"
-                                >
-                                    <option value="ONE_TIME">One-time</option>
-                                    <option value="RECURRING">Recurring</option>
-                                </select>
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Expense For</label>
-                                <select
-                                    name="expenseFor"
-                                    value={formData.expenseFor}
-                                    onChange={handleChange}
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm appearance-none dark:text-white"
-                                >
-                                    <option value="FAMILY">Family</option>
-                                    <option value="PERSONAL">Personal</option>
-                                    <option value="OTHERS">Others</option>
-                                </select>
-                            </div>
+                    <div className="space-y-1 relative">
+                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Category</label>
+                        <div className="relative">
+                            <input
+                                required
+                                autoComplete="off"
+                                type="text"
+                                name="category"
+                                value={formData.category}
+                                onChange={handleChange}
+                                onFocus={() => formData.category && setShowCategoryList(true)}
+                                onBlur={() => setTimeout(() => setShowCategoryList(false), 200)}
+                                placeholder="Select category..."
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm dark:text-white"
+                            />
+                            {showCategoryList && filteredCategories.length > 0 && (
+                                <div className="absolute z-[110] left-0 right-0 mt-2 bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 max-h-40 overflow-y-auto overflow-x-hidden scrollbar-none animate-in slide-in-from-top-2 duration-200">
+                                    {filteredCategories.map((cat) => (
+                                        <button
+                                            key={cat.uuid || cat.refId}
+                                            type="button"
+                                            onClick={() => handleSelectCategory(cat)}
+                                            className="w-full text-left px-4 py-2.5 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors flex flex-col"
+                                        >
+                                            <span className="text-sm font-bold text-gray-800 dark:text-white">{cat.name}</span>
+                                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{cat.status}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                         </div>
+                    </div>
 
-                        <div className="grid grid-cols-1 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Payment Mode</label>
-                                <select
-                                    name="paymentMode"
-                                    value={formData.paymentMode}
-                                    onChange={handleChange}
-                                    className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm appearance-none dark:text-white"
-                                >
-                                    <option value="UPI">UPI</option>
-                                    <option value="INTERNET BANKING">Internet Banking</option>
-                                    <option value="DEBIT CARD">Debit Card</option>
-                                    <option value="CREDIT CARD">Credit Card</option>
-                                    <option value="OTHERS">Others</option>
-                                </select>
-                            </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Type</label>
+                            <select
+                                name="type"
+                                value={formData.type}
+                                onChange={handleChange}
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm appearance-none dark:text-white"
+                            >
+                                <option value="ONE_TIME">One-time</option>
+                                <option value="RECURRING">Recurring</option>
+                            </select>
                         </div>
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Expense For</label>
+                            <select
+                                name="expenseFor"
+                                value={formData.expenseFor}
+                                onChange={handleChange}
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm appearance-none dark:text-white"
+                            >
+                                <option value="FAMILY">Family</option>
+                                <option value="PERSONAL">Personal</option>
+                                <option value="OTHERS">Others</option>
+                            </select>
+                        </div>
+                    </div>
 
-                        <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Payment Mode</label>
+                            <select
+                                name="paymentMode"
+                                value={formData.paymentMode}
+                                onChange={handleChange}
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm appearance-none dark:text-white"
+                            >
+                                <option value="UPI">UPI</option>
+                                <option value="INTERNET BANKING">Internet Banking</option>
+                                <option value="DEBIT CARD">Debit Card</option>
+                                <option value="CREDIT CARD">Credit Card</option>
+                                <option value="OTHERS">Others</option>
+                            </select>
+                        </div>
+                        <div className="space-y-1">
                             <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Description</label>
                             <input
                                 required
@@ -1277,18 +1246,23 @@ const EditExpenseModal = ({ isOpen, onClose, onSuccess, expense, householdRefId 
                                 value={formData.description}
                                 onChange={handleChange}
                                 placeholder="What was this for?"
-                                className="w-full bg-white dark:bg-gray-800 border-none rounded-2xl px-5 py-4 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm dark:text-white"
+                                className="w-full bg-white dark:bg-gray-800 border-none rounded-xl px-4 py-2.5 text-sm font-bold focus:ring-2 focus:ring-amber-500/20 shadow-sm dark:text-white"
                             />
                         </div>
                     </div>
 
-                    <div className="pt-6">
+                    <div className="space-y-1">
+                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Items</label>
+                        <ItemTagInput items={formData.items} onAdd={handleAddItem} onRemove={handleRemoveItem} />
+                    </div>
+
+                    <div className="pt-2">
                         <button
                             disabled={isSubmitting}
                             type="submit"
-                            className="w-full bg-amber-500 hover:bg-amber-600 disabled:bg-amber-300 text-white py-5 rounded-2xl font-black text-sm uppercase tracking-widest shadow-xl shadow-amber-100 dark:shadow-none transition-all active:scale-95 flex items-center justify-center gap-3"
+                            className="w-full bg-amber-500 hover:bg-amber-600 disabled:bg-amber-300 text-white py-3.5 rounded-2xl font-black text-sm uppercase tracking-widest shadow-lg shadow-amber-100 dark:shadow-none transition-all active:scale-95 flex items-center justify-center gap-3"
                         >
-                            {isSubmitting ? <Loader2 className="animate-spin" size={20} /> : <CheckCircle2 size={20} />}
+                            {isSubmitting ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle2 size={18} />}
                             {isSubmitting ? "Updating..." : "Update Transaction"}
                         </button>
                     </div>
@@ -2481,12 +2455,37 @@ const LogsTab = ({ expenses, currency, onEditClick, onDeleteClick }) => {
     const [searchQuery, setSearchQuery] = useState("");
     const [categoryFilter, setCategoryFilter] = useState("all");
     const [typeFilter, setTypeFilter] = useState("all");
+    const [ownerFilter, setOwnerFilter] = useState("all");
+    const [paymentModeFilter, setPaymentModeFilter] = useState("all");
+    const [expenseForFilter, setExpenseForFilter] = useState("all");
+    const [amountMin, setAmountMin] = useState("");
+    const [amountMax, setAmountMax] = useState("");
+    const [dateFrom, setDateFrom] = useState("");
+    const [dateTo, setDateTo] = useState("");
     const [sortConfig, setSortConfig] = useState({ key: 'expenseDate', direction: 'desc' });
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 5;
 
-    // Get unique categories for filter
+    // Get unique categories and owners for filters
     const categories = Array.from(new Set(expenses?.map(e => e.category))).filter(Boolean);
+    const owners = Array.from(new Set(expenses?.map(e => e.owner))).filter(Boolean);
+
+    const resetFilters = () => {
+        setSearchQuery("");
+        setCategoryFilter("all");
+        setTypeFilter("all");
+        setOwnerFilter("all");
+        setPaymentModeFilter("all");
+        setExpenseForFilter("all");
+        setAmountMin("");
+        setAmountMax("");
+        setDateFrom("");
+        setDateTo("");
+        setCurrentPage(1);
+    };
+
+    const hasActiveFilters = searchQuery || categoryFilter !== "all" || typeFilter !== "all" ||
+        ownerFilter !== "all" || paymentModeFilter !== "all" || expenseForFilter !== "all" || amountMin || amountMax || dateFrom || dateTo;
 
     // Filtering logic (client-side for design demonstration)
     const filteredExpenses = (expenses || []).filter(expense => {
@@ -2494,7 +2493,20 @@ const LogsTab = ({ expenses, currency, onEditClick, onDeleteClick }) => {
             expense.category?.toLowerCase().includes(searchQuery.toLowerCase());
         const matchesCategory = categoryFilter === "all" || expense.category === categoryFilter;
         const matchesType = typeFilter === "all" || expense.type === typeFilter;
-        return matchesSearch && matchesCategory && matchesType;
+        const matchesOwner = ownerFilter === "all" || expense.owner === ownerFilter;
+        const matchesPaymentMode = paymentModeFilter === "all" || expense.paymentMode === paymentModeFilter;
+        const matchesExpenseFor = expenseForFilter === "all" || expense.expenseFor === expenseForFilter;
+        const amount = expense.amount || 0;
+        const matchesAmountMin = amountMin === "" || amount >= parseFloat(amountMin);
+        const matchesAmountMax = amountMax === "" || amount <= parseFloat(amountMax);
+        const expDate = expense.expenseDate
+            ? new Date(Array.isArray(expense.expenseDate)
+                ? `${expense.expenseDate[0]}-${String(expense.expenseDate[1]).padStart(2, '0')}-${String(expense.expenseDate[2]).padStart(2, '0')}`
+                : expense.expenseDate)
+            : null;
+        const matchesDateFrom = !dateFrom || (expDate && expDate >= new Date(dateFrom));
+        const matchesDateTo = !dateTo || (expDate && expDate <= new Date(dateTo));
+        return matchesSearch && matchesCategory && matchesType && matchesOwner && matchesPaymentMode && matchesExpenseFor && matchesAmountMin && matchesAmountMax && matchesDateFrom && matchesDateTo;
     });
 
     // Sorting logic
@@ -2564,85 +2576,199 @@ const LogsTab = ({ expenses, currency, onEditClick, onDeleteClick }) => {
                         </select>
                     </div>
                 </div>
+                <div className="flex flex-col lg:flex-row gap-4">
+                    <select
+                        value={ownerFilter}
+                        onChange={(e) => { setOwnerFilter(e.target.value); setCurrentPage(1); }}
+                        className="bg-gray-50 dark:bg-gray-900 border-none rounded-2xl px-6 py-4 text-xs font-black uppercase tracking-widest text-gray-500 focus:ring-2 focus:ring-indigo-500/20 cursor-pointer shadow-sm"
+                    >
+                        <option value="all">All Owners</option>
+                        {owners.map(owner => <option key={owner} value={owner}>{owner}</option>)}
+                    </select>
+                    <select
+                        value={paymentModeFilter}
+                        onChange={(e) => { setPaymentModeFilter(e.target.value); setCurrentPage(1); }}
+                        className="bg-gray-50 dark:bg-gray-900 border-none rounded-2xl px-6 py-4 text-xs font-black uppercase tracking-widest text-gray-500 focus:ring-2 focus:ring-indigo-500/20 cursor-pointer shadow-sm"
+                    >
+                        <option value="all">Any Payment Mode</option>
+                        <option value="UPI">UPI</option>
+                        <option value="INTERNET BANKING">Internet Banking</option>
+                        <option value="DEBIT CARD">Debit Card</option>
+                        <option value="CREDIT CARD">Credit Card</option>
+                        <option value="CASH">Cash</option>
+                        <option value="OTHERS">Others</option>
+                    </select>
+                    <select
+                        value={expenseForFilter}
+                        onChange={(e) => { setExpenseForFilter(e.target.value); setCurrentPage(1); }}
+                        className="bg-gray-50 dark:bg-gray-900 border-none rounded-2xl px-6 py-4 text-xs font-black uppercase tracking-widest text-gray-500 focus:ring-2 focus:ring-indigo-500/20 cursor-pointer shadow-sm"
+                    >
+                        <option value="all">Any Expense For</option>
+                        <option value="FAMILY">Family</option>
+                        <option value="PERSONAL">Personal</option>
+                        <option value="OTHERS">Others</option>
+                    </select>
+                    <div className="flex items-center gap-2 flex-1">
+                        <div className="relative flex-1">
+                            <input
+                                type="number"
+                                placeholder="Min amount"
+                                value={amountMin}
+                                onChange={(e) => { setAmountMin(e.target.value); setCurrentPage(1); }}
+                                className="w-full px-5 py-4 bg-gray-50 dark:bg-gray-900 border-none rounded-2xl text-xs font-black text-gray-500 focus:ring-2 focus:ring-indigo-500/20 shadow-sm"
+                                min="0"
+                            />
+                        </div>
+                        <span className="text-gray-300 dark:text-gray-600 font-black text-sm shrink-0">—</span>
+                        <div className="relative flex-1">
+                            <input
+                                type="number"
+                                placeholder="Max amount"
+                                value={amountMax}
+                                onChange={(e) => { setAmountMax(e.target.value); setCurrentPage(1); }}
+                                className="w-full px-5 py-4 bg-gray-50 dark:bg-gray-900 border-none rounded-2xl text-xs font-black text-gray-500 focus:ring-2 focus:ring-indigo-500/20 shadow-sm"
+                                min="0"
+                            />
+                        </div>
+                    </div>
+                </div>
+                <div className="flex flex-col lg:flex-row gap-4 items-center">
+                    <div className="flex items-center gap-2 flex-1">
+                        <Calendar size={16} className="text-gray-400 shrink-0" />
+                        <input
+                            type="date"
+                            value={dateFrom}
+                            onChange={(e) => { setDateFrom(e.target.value); setCurrentPage(1); }}
+                            className="flex-1 px-5 py-4 bg-gray-50 dark:bg-gray-900 border-none rounded-2xl text-xs font-black text-gray-500 focus:ring-2 focus:ring-indigo-500/20 shadow-sm"
+                        />
+                        <span className="text-gray-300 dark:text-gray-600 font-black text-sm shrink-0">—</span>
+                        <input
+                            type="date"
+                            value={dateTo}
+                            onChange={(e) => { setDateTo(e.target.value); setCurrentPage(1); }}
+                            className="flex-1 px-5 py-4 bg-gray-50 dark:bg-gray-900 border-none rounded-2xl text-xs font-black text-gray-500 focus:ring-2 focus:ring-indigo-500/20 shadow-sm"
+                        />
+                    </div>
+                    {hasActiveFilters && (
+                        <button
+                            onClick={resetFilters}
+                            className="flex items-center gap-2 px-5 py-4 bg-rose-50 dark:bg-rose-900/20 text-rose-500 dark:text-rose-400 rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-rose-100 dark:hover:bg-rose-900/30 transition-colors shrink-0"
+                        >
+                            <X size={14} />
+                            Clear
+                        </button>
+                    )}
+                </div>
             </div>
 
             {/* Transactions Table */}
             <div className="bg-white dark:bg-gray-800 rounded-[2.5rem] border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden flex flex-col">
                 <div className="overflow-x-auto">
                     {paginatedExpenses.length > 0 ? (
-                        <table className="w-full text-left min-w-[900px]">
+                        <table className="w-full text-left min-w-[1050px]">
                             <thead>
-                                <tr className="bg-gray-50 dark:bg-gray-900/50 text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] border-b border-gray-100 dark:border-gray-700">
-                                    <th className="px-8 py-6 cursor-pointer hover:text-indigo-600 transition-colors" onClick={() => handleSort('expenseDate')}>
+                                <tr className="bg-gray-50 dark:bg-gray-900/50 text-[10px] font-black text-gray-400 uppercase tracking-[0.15em] border-b border-gray-100 dark:border-gray-700">
+                                    <th className="px-5 py-4 cursor-pointer hover:text-indigo-600 transition-colors" onClick={() => handleSort('expenseDate')}>
                                         <div className="flex items-center">Date <SortIcon column="expenseDate" /></div>
                                     </th>
-                                    <th className="px-8 py-6">Description</th>
-                                    <th className="px-8 py-6 cursor-pointer hover:text-indigo-600 transition-colors" onClick={() => handleSort('category')}>
+                                    <th className="px-5 py-4">Description</th>
+                                    <th className="px-5 py-4 cursor-pointer hover:text-indigo-600 transition-colors" onClick={() => handleSort('category')}>
                                         <div className="flex items-center">Category <SortIcon column="category" /></div>
                                     </th>
-                                    <th className="px-8 py-6">Owner</th>
-                                    <th className="px-8 py-6">Payment Mode</th>
-                                    <th className="px-8 py-6 text-right cursor-pointer hover:text-indigo-600 transition-colors" onClick={() => handleSort('amount')}>
+                                    <th className="px-5 py-4">Owner</th>
+                                    <th className="px-5 py-4">Payment</th>
+                                    <th className="px-5 py-4 cursor-pointer hover:text-indigo-600 transition-colors" onClick={() => handleSort('expenseFor')}>
+                                        <div className="flex items-center">For <SortIcon column="expenseFor" /></div>
+                                    </th>
+                                    <th className="px-5 py-4 text-right cursor-pointer hover:text-indigo-600 transition-colors" onClick={() => handleSort('amount')}>
                                         <div className="flex items-center justify-end">Amount <SortIcon column="amount" /></div>
                                     </th>
-                                    <th className="px-8 py-6 text-right">Actions</th>
+                                    <th className="px-5 py-4 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
                                 {paginatedExpenses.map((expense) => (
                                     <tr key={expense.uuid} className="hover:bg-gray-50 dark:hover:bg-gray-900/40 transition-all group">
-                                        <td className="px-8 py-6">
+                                        <td className="px-5 py-4">
                                             <div className="flex flex-col">
-                                                <span className="text-sm text-gray-800 dark:text-white font-black">{formatDate(expense.expenseDate)}</span>
-                                                <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Confirmed</span>
+                                                <span className="text-xs text-gray-800 dark:text-white font-black">{formatDate(expense.expenseDate)}</span>
+                                                <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider">Confirmed</span>
                                             </div>
                                         </td>
-                                        <td className="px-8 py-6">
-                                            <div className="max-w-[200px]">
-                                                <p className="font-black text-gray-800 dark:text-white truncate">{expense.description}</p>
-                                                <div className="flex items-center gap-2 mt-1">
-                                                    <span className={`w-1.5 h-1.5 rounded-full ${expense.type === 'RECURRING' ? 'bg-indigo-500' : 'bg-amber-500'}`} />
+                                        <td className="px-5 py-4">
+                                            <div className="max-w-[180px]">
+                                                <p className="text-xs font-black text-gray-800 dark:text-white truncate">{expense.description}</p>
+                                                <div className="flex items-center gap-1.5 mt-0.5">
+                                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${expense.type === 'RECURRING' ? 'bg-indigo-500' : 'bg-amber-500'}`} />
                                                     <p className="text-[9px] text-gray-400 font-black uppercase tracking-widest">{expense.type}</p>
                                                 </div>
+                                                {expense.items?.length > 0 && (
+                                                    <div className="relative inline-block mt-1 group/items">
+                                                        <span className="text-[9px] font-black text-indigo-400 uppercase tracking-widest cursor-default flex items-center gap-0.5">
+                                                            <List size={9} /> {expense.items.length} item{expense.items.length !== 1 ? 's' : ''}
+                                                        </span>
+                                                        <div className="absolute bottom-full left-0 mb-2 hidden group-hover/items:block z-50 w-max max-w-[260px]">
+                                                            <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 p-3 flex flex-wrap gap-1.5">
+                                                                {expense.items.map((item, idx) => (
+                                                                    <span key={idx} className="inline-flex items-center bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold px-2 py-1 rounded-full whitespace-nowrap">
+                                                                        {item}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                            <div className="w-2.5 h-2.5 bg-white dark:bg-gray-900 border-b border-r border-gray-100 dark:border-gray-700 rotate-45 ml-3 -mt-[5px]" />
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
                                         </td>
-                                        <td className="px-8 py-6">
-                                            <span className="text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300">
+                                        <td className="px-5 py-4">
+                                            <span className="text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300">
                                                 {expense.category}
                                             </span>
                                         </td>
-                                        <td className="px-8 py-6">
-                                            <div className="flex items-center gap-2">
-                                                <div className="w-6 h-6 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-[10px] font-black text-indigo-600">
+                                        <td className="px-5 py-4">
+                                            <div className="flex items-center gap-1.5">
+                                                <div className="w-5 h-5 rounded-md bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-[9px] font-black text-indigo-600 shrink-0">
                                                     {expense.owner?.[0]?.toUpperCase()}
                                                 </div>
-                                                <span className="text-[11px] text-gray-500 font-black uppercase tracking-tight">{expense.owner}</span>
+                                                <span className="text-[10px] text-gray-500 font-black uppercase tracking-tight">{expense.owner}</span>
                                             </div>
                                         </td>
-                                        <td className="px-8 py-6">
-                                            <div className="flex items-center gap-2">
-                                                <div className="w-6 h-6 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-[10px] font-black text-indigo-600">
+                                        <td className="px-5 py-4">
+                                            <div className="flex items-center gap-1.5">
+                                                <div className="w-5 h-5 rounded-md bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-[9px] font-black text-indigo-600 shrink-0">
                                                     {expense.paymentMode?.[0]?.toUpperCase()}
                                                 </div>
-                                                <span className="text-[11px] text-gray-500 font-black uppercase tracking-tight">{expense.paymentMode}</span>
+                                                <span className="text-[10px] text-gray-500 font-black uppercase tracking-tight">{expense.paymentMode}</span>
                                             </div>
                                         </td>
-                                        <td className="px-8 py-6 text-right">
-                                            <span className="font-black text-rose-600 text-lg">-{currency} {(expense.amount || 0).toLocaleString()}</span>
+                                        <td className="px-5 py-4">
+                                            <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-lg ${
+                                                expense.expenseFor === 'PERSONAL'
+                                                    ? 'bg-violet-50 dark:bg-violet-900/20 text-violet-600 dark:text-violet-400'
+                                                    : expense.expenseFor === 'FAMILY'
+                                                    ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400'
+                                                    : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300'
+                                            }`}>
+                                                {expense.expenseFor || '—'}
+                                            </span>
                                         </td>
-                                        <td className="px-8 py-6">
-                                            <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300">
+                                        <td className="px-5 py-4 text-right">
+                                            <span className="font-black text-rose-600 text-sm">-{currency} {(expense.amount || 0).toLocaleString()}</span>
+                                        </td>
+                                        <td className="px-5 py-4">
+                                            <div className="flex justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-all duration-300">
                                                 <button
                                                     onClick={() => onEditClick(expense)}
-                                                    className="p-2.5 bg-white dark:bg-gray-800 text-gray-400 hover:text-amber-500 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 hover:scale-110 transition-all"
+                                                    className="p-2 bg-white dark:bg-gray-800 text-gray-400 hover:text-amber-500 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700 hover:scale-110 transition-all"
                                                 >
-                                                    <Edit3 size={14} />
+                                                    <Edit3 size={12} />
                                                 </button>
                                                 <button
                                                     onClick={() => onDeleteClick(expense)}
-                                                    className="p-2.5 bg-white dark:bg-gray-800 text-gray-400 hover:text-rose-500 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 hover:scale-110 transition-all"
+                                                    className="p-2 bg-white dark:bg-gray-800 text-gray-400 hover:text-rose-500 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700 hover:scale-110 transition-all"
                                                 >
-                                                    <Trash2 size={14} />
+                                                    <Trash2 size={12} />
                                                 </button>
                                             </div>
                                         </td>
@@ -2662,45 +2788,40 @@ const LogsTab = ({ expenses, currency, onEditClick, onDeleteClick }) => {
                 </div>
 
                 {/* Pagination Footer */}
-                {totalPages > 1 && (
-                    <div className="px-8 py-6 bg-gray-50/50 dark:bg-gray-900/30 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between">
-                        <div className="flex items-center gap-6">
-                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                {totalPages > 1 && (() => {
+                    const maxButtons = 5;
+                    const half = Math.floor(maxButtons / 2);
+                    let startPage = Math.max(1, currentPage - half);
+                    let endPage = Math.min(totalPages, startPage + maxButtons - 1);
+                    if (endPage - startPage < maxButtons - 1) startPage = Math.max(1, endPage - maxButtons + 1);
+                    const pageButtons = Array.from({ length: endPage - startPage + 1 }, (_, i) => startPage + i);
+                    const btn = "h-8 rounded-xl text-[10px] font-black transition-all disabled:opacity-30 disabled:cursor-not-allowed";
+                    return (
+                        <div className="px-8 py-5 bg-gray-50/50 dark:bg-gray-900/30 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between flex-wrap gap-3">
+                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest shrink-0">
                                 Page {currentPage} of {totalPages}
                             </span>
-                            <div className="flex gap-1">
-                                {Array.from({ length: totalPages }).map((_, i) => (
-                                    <button
-                                        key={i}
-                                        onClick={() => setCurrentPage(i + 1)}
-                                        className={`w-8 h-8 rounded-xl text-[10px] font-black transition-all ${currentPage === i + 1
+                            <div className="flex items-center gap-1">
+                                <button onClick={() => setCurrentPage(1)} disabled={currentPage === 1}
+                                    className={`${btn} px-2.5 text-gray-400 hover:bg-white dark:hover:bg-gray-800`}>«</button>
+                                <button onClick={() => setCurrentPage(p => p - 1)} disabled={currentPage === 1}
+                                    className={`${btn} px-2.5 text-gray-400 hover:bg-white dark:hover:bg-gray-800`}>‹</button>
+                                {pageButtons.map(page => (
+                                    <button key={page} onClick={() => setCurrentPage(page)}
+                                        className={`${btn} w-8 ${currentPage === page
                                             ? "bg-indigo-600 text-white shadow-lg shadow-indigo-100"
-                                            : "text-gray-400 hover:bg-white dark:hover:bg-gray-800"
-                                            }`}
-                                    >
-                                        {i + 1}
+                                            : "text-gray-400 hover:bg-white dark:hover:bg-gray-800"}`}>
+                                        {page}
                                     </button>
                                 ))}
+                                <button onClick={() => setCurrentPage(p => p + 1)} disabled={currentPage === totalPages}
+                                    className={`${btn} px-2.5 text-gray-400 hover:bg-white dark:hover:bg-gray-800`}>›</button>
+                                <button onClick={() => setCurrentPage(totalPages)} disabled={currentPage === totalPages}
+                                    className={`${btn} px-2.5 text-gray-400 hover:bg-white dark:hover:bg-gray-800`}>»</button>
                             </div>
                         </div>
-                        <div className="flex gap-3">
-                            <button
-                                disabled={currentPage === 1}
-                                onClick={() => setCurrentPage(prev => prev - 1)}
-                                className="px-6 py-3 bg-white dark:bg-gray-800 text-[10px] font-black uppercase tracking-widest text-gray-500 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-gray-50 transition-all"
-                            >
-                                Previous
-                            </button>
-                            <button
-                                disabled={currentPage === totalPages}
-                                onClick={() => setCurrentPage(prev => prev + 1)}
-                                className="px-6 py-3 bg-indigo-600 text-[10px] font-black uppercase tracking-widest text-white rounded-xl shadow-md shadow-indigo-100 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-indigo-700 transition-all"
-                            >
-                                Next
-                            </button>
-                        </div>
-                    </div>
-                )}
+                    );
+                })()}
             </div>
         </div>
     );
@@ -2713,6 +2834,13 @@ const HouseholdDetailsLogic = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [activeTab, setActiveTab] = useState("overview");
+    const [categories, setCategories] = useState([]);
+
+    useEffect(() => {
+        categoryService.searchCategories({})
+            .then(res => { if (res?.data) setCategories(Array.isArray(res.data) ? res.data : []); })
+            .catch(e => console.error('Failed to load categories:', e));
+    }, []);
     const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
     const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
     const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
@@ -2795,42 +2923,31 @@ const HouseholdDetailsLogic = () => {
             if (data) {
                 console.log("[Diagnostic] Raw Household Data:", data);
 
-                // Final Fallback: Resolve missing categories individually via GET API
+                // Fallback: resolve only genuine category reference fields that the map doesn't cover yet
+                const CATEGORY_ID_FIELDS = ['categoryRefId', 'categoryId'];
                 const missingIds = new Set();
                 const scanItemsForMissingIds = (items) => {
                     items?.forEach(item => {
-                        // Scan ALL properties for anything that looks like a RefID/UUID
-                        for (const key in item) {
-                            const val = item[key];
-                            if (val && typeof val !== 'object') {
-                                const sid = String(val).trim();
-                                // Pattern: Numeric RefIDs (long) or UUIDs (hex with dashes)
-                                const isLongNumeric = sid.length >= 10 && /^\d+$/.test(sid);
-                                const isUuid = sid.length >= 32 && /^[a-fA-F0-9-]+$/.test(sid);
-
-                                if (isLongNumeric && !categoryMap[sid]) {
-                                    missingIds.add(sid);
-                                }
-                            }
-                        }
+                        CATEGORY_ID_FIELDS.forEach(field => {
+                            const val = String(item[field] || '').trim();
+                            if (val && !categoryMap[val]) missingIds.add(val);
+                        });
                     });
                 };
                 scanItemsForMissingIds(data.budgets);
                 scanItemsForMissingIds(data.expenses);
 
                 if (missingIds.size > 0) {
-                    console.log(`[Diagnostic] Triggering individual resolution for ${missingIds.size} missing categories:`, Array.from(missingIds));
                     await Promise.all(Array.from(missingIds).map(async (refId) => {
                         try {
                             const res = await categoryService.getCategory(refId);
                             if (res?.data?.name) {
                                 categoryMap[refId] = res.data.name;
                                 if (res.data.uuid) categoryMap[res.data.uuid] = res.data.name;
-                                if (res.data.refId) categoryMap[res.data.refId] = res.data.name;
-                                console.log(`[SUCCESS] Category Resolved: ${refId} -> ${res.data.name}`);
+                                if (res.data.refId) categoryMap[String(res.data.refId)] = res.data.name;
                             }
                         } catch (e) {
-                            console.warn(`[FAILURE] Category Fallback Failed for ID: ${refId}`);
+                            console.warn(`Category not found for ID: ${refId}`);
                         }
                     }));
                 }
@@ -3058,6 +3175,7 @@ const HouseholdDetailsLogic = () => {
                 onClose={() => setIsBudgetModalOpen(false)}
                 onSuccess={fetchHouseholdDetails}
                 householdRefId={id}
+                categories={categories}
             />
 
             <AddExpenseModal
@@ -3065,6 +3183,7 @@ const HouseholdDetailsLogic = () => {
                 onClose={() => setIsExpenseModalOpen(false)}
                 onSuccess={fetchHouseholdDetails}
                 householdRefId={id}
+                categories={categories}
             />
 
             <EditBudgetModal
@@ -3073,6 +3192,7 @@ const HouseholdDetailsLogic = () => {
                 onSuccess={fetchHouseholdDetails}
                 budget={editingBudget}
                 householdRefId={id}
+                categories={categories}
             />
 
             <DeleteBudgetModal
@@ -3088,6 +3208,7 @@ const HouseholdDetailsLogic = () => {
                 onSuccess={fetchHouseholdDetails}
                 expense={editingExpense}
                 householdRefId={id}
+                categories={categories}
             />
 
             <DeleteExpenseModal
