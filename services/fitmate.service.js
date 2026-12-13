@@ -2,8 +2,6 @@ import apiClient from '../api/apiClient';
 import { ENDPOINTS } from '../api/endpoints';
 import axios from 'axios';
 
-const FITMATE_SERVICE_BASE_URL = process.env.NEXT_PUBLIC_FITMATE_SERVICE_BASE_URL || 'http://192.168.1.90:31372/api';
-
 const fitmateService = {
     getExercises: (page = 0, size = 20) => {
         return apiClient.get(ENDPOINTS.FITMATE.EXERCISES, { params: { page, size } });
@@ -137,39 +135,39 @@ const fitmateService = {
         return apiClient.get(ENDPOINTS.FITMATE.ANALYTICS_CALORIES_DURATION, { params: { username } });
     },
     upsertNutritionGoal: (payload) => {
-        return apiClient.post(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_GOALS}`, payload);
+        return apiClient.post(ENDPOINTS.FITMATE.NUTRITION_GOALS, payload);
     },
     getNutritionGoal: (username) => {
-        return apiClient.get(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_GOALS}`, { params: { username } });
+        return apiClient.get(ENDPOINTS.FITMATE.NUTRITION_GOALS, { params: { username } });
     },
     addFoodEntry: (payload) => {
-        return apiClient.post(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_ENTRIES}`, payload);
+        return apiClient.post(ENDPOINTS.FITMATE.NUTRITION_ENTRIES, payload);
     },
     addFoodEntriesBatch: (payload) => {
-        return apiClient.post(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_ENTRIES_BATCH}`, payload);
+        return apiClient.post(ENDPOINTS.FITMATE.NUTRITION_ENTRIES_BATCH, payload);
     },
     updateFoodEntry: (refId, username, payload) => {
-        return apiClient.put(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_ENTRIES}/${refId}`, payload, { params: { username } });
+        return apiClient.put(`${ENDPOINTS.FITMATE.NUTRITION_ENTRIES}/${refId}`, payload, { params: { username } });
     },
     deleteFoodEntry: (refId, username) => {
-        return apiClient.delete(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_ENTRIES}/${refId}`, { params: { username } });
+        return apiClient.delete(`${ENDPOINTS.FITMATE.NUTRITION_ENTRIES}/${refId}`, { params: { username } });
     },
     getFoodEntries: (username, fromDate, toDate, mealType) => {
         const params = { username, fromDate, toDate };
         if (mealType) params.mealType = mealType;
-        return apiClient.get(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_ENTRIES}`, { params });
+        return apiClient.get(ENDPOINTS.FITMATE.NUTRITION_ENTRIES, { params });
     },
     getNutritionDailySummary: (username, date) => {
-        return apiClient.get(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_DAILY_SUMMARY}`, { params: { username, date } });
+        return apiClient.get(ENDPOINTS.FITMATE.NUTRITION_DAILY_SUMMARY, { params: { username, date } });
     },
     getNutritionTrends: (username, fromDate, toDate) => {
-        return apiClient.get(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_TRENDS_SUMMARY}`, { params: { username, fromDate, toDate } });
+        return apiClient.get(ENDPOINTS.FITMATE.NUTRITION_TRENDS_SUMMARY, { params: { username, fromDate, toDate } });
     },
     submitNutritionAiBatchEstimate: (payload) => {
-        return apiClient.post(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_AI_BATCH_ESTIMATE}`, payload);
+        return apiClient.post(ENDPOINTS.FITMATE.NUTRITION_AI_BATCH_ESTIMATE, payload);
     },
     getNutritionAiBatchEstimateStatus: (requestId, username) => {
-        return apiClient.get(`${FITMATE_SERVICE_BASE_URL}${ENDPOINTS.FITMATE.NUTRITION_AI_BATCH_ESTIMATE_STATUS(requestId)}`, { params: { username } });
+        return apiClient.get(ENDPOINTS.FITMATE.NUTRITION_AI_BATCH_ESTIMATE_STATUS(requestId), { params: { username } });
     },
     exportExercises: (trainingRefId, bodyPartRefId) => {
         const params = {};
@@ -203,7 +201,7 @@ const fitmateService = {
         });
     },
     estimateNutritionWithAI: async ({ foodName, servingQty, servingUnit, notes }) => {
-        const endpoint = 'http://192.168.1.90:11434/api/generate';
+        const endpoint = '/api/llm/text';
         const format = {
             type: "object",
             properties: {
@@ -255,9 +253,8 @@ const fitmateService = {
         ].join("\n");
 
         const response = await axios.post(endpoint, {
-            model: "ministral-3:3b",
-            stream: false,
-            format,
+            model: "gpt-oss:120b",
+            format: JSON.stringify(format),
             prompt
         }, {
             headers: { "Content-Type": "application/json" }

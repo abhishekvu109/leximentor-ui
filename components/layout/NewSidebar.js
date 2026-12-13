@@ -5,7 +5,8 @@ import { useAuth } from '../../context/AuthContext';
 import {
     LayoutDashboard, User, BookOpen, PenTool, Dumbbell, ShoppingBag,
     ChevronDown, Zap, List, Trophy, BarChart3, Activity, ClipboardList,
-    Settings, Grid, Plus, UtensilsCrossed, Tags, Layers, Download
+    Settings, Grid, Plus, UtensilsCrossed, Tags, Layers, Download,
+    Landmark, Map as MapIcon, Wallet, TrendingUp, CreditCard, Target, UserCog
 } from 'lucide-react';
 
 // Per-module accent colors for the icon pill
@@ -14,6 +15,7 @@ const MODULE_COLORS = {
     writewise:  { pill: 'bg-violet-500/15',  icon: 'text-violet-400'  },
     fitmate:    { pill: 'bg-emerald-500/15', icon: 'text-emerald-400' },
     cashflow:   { pill: 'bg-orange-500/15',  icon: 'text-orange-400'  },
+    wealth:     { pill: 'bg-indigo-500/15',  icon: 'text-indigo-400'  },
     synapster:  { pill: 'bg-amber-500/15',   icon: 'text-amber-400'   },
     flashcards: { pill: 'bg-rose-500/15',    icon: 'text-rose-400'    },
 };
@@ -71,6 +73,18 @@ const MENU = [
             { label: 'Expense Logs', href: '/cashflow/logs',       icon: List      },
             { label: 'Earnings',     href: '/cashflow/earnings',   icon: Activity  },
             { label: 'Export',       href: '/cashflow/export',     icon: Download  },
+        ]
+    },
+    {
+        // Shares Cashflow's role, so anyone who can use Cashflow can use Wealth.
+        type: 'category', label: 'Wealth', icon: Landmark, id: 'wealth', access: 'cashflow',
+        subItems: [
+            { label: 'Wealth Map',  href: '/wealth',             icon: MapIcon    },
+            { label: 'Assets',      href: '/wealth/assets',      icon: Wallet     },
+            { label: 'Income',      href: '/wealth/income',      icon: TrendingUp },
+            { label: 'Liabilities', href: '/wealth/liabilities', icon: CreditCard },
+            { label: 'Goals',       href: '/wealth/goals',       icon: Target     },
+            { label: 'Profile',     href: '/wealth/profile',     icon: UserCog    },
         ]
     },
     { type: 'label', text: 'Tools' },
@@ -192,7 +206,7 @@ const NewSidebar = ({ isOpen }) => {
 
                         /* ── Category (collapsible) ── */
                         if (item.type === 'category') {
-                            if (!hasAccess(item.id)) return null;
+                            if (!hasAccess(item.access || item.id)) return null;
                             const Icon = item.icon;
                             const colors = MODULE_COLORS[item.id] || MODULE_COLORS.leximentor;
                             const expanded = !!openSections[item.id];
