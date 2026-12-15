@@ -1,6 +1,6 @@
 
 import Layout from "@/components/layout/Layout";
-import { ChevronDown, Option, CheckCircle2, MoreVertical, Plus, Trash2, Timer, Check, X, Dumbbell, Calendar, Save, Filter, Search, ArrowRight, Download, FileText, History, Info, Clock, Sparkles, Loader2, Camera, Globe } from "lucide-react";
+import { ChevronDown, Option, CheckCircle2, MoreVertical, Plus, Trash2, Timer, Check, X, Dumbbell, Calendar, Save, Filter, Search, ArrowRight, Download, FileText, History, Info, Clock, Sparkles, Loader2, Camera, Globe, LayoutGrid, Table2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
 import fitmateService from "../../../services/fitmate.service";
@@ -8,10 +8,11 @@ import { useAuth } from "../../../context/AuthContext";
 import { useRouter } from "next/router";
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import RoutineSheet from "@/components/fitmate/RoutineSheet";
 
 // --- Sub-components ---
 
-const AddExerciseModal = ({ isOpen, onClose, onSuccess, trainings, bodyParts, musclesAll }) => {
+const AddExerciseModal = ({ isOpen, onClose, onSuccess, trainings, bodyParts, musclesAll, initialName = "" }) => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [form, setForm] = useState({ name: "", description: "", training: "", bodyPart: "", targetMuscles: [], equipments: [], status: "ACTIVE", unit: "reps" });
@@ -27,7 +28,7 @@ const AddExerciseModal = ({ isOpen, onClose, onSuccess, trainings, bodyParts, mu
 
     useEffect(() => {
         if (isOpen) {
-            setForm({ name: "", description: "", training: "", bodyPart: "", targetMuscles: [], equipments: [], status: "ACTIVE", unit: "reps" });
+            setForm({ name: initialName, description: "", training: "", bodyPart: "", targetMuscles: [], equipments: [], status: "ACTIVE", unit: "reps" });
             setFilteredMuscles([]);
             setError('');
             setThumbnailFile(null);
@@ -36,7 +37,7 @@ const AddExerciseModal = ({ isOpen, onClose, onSuccess, trainings, bodyParts, mu
             setUrlInput('');
             setUrlError('');
         }
-    }, [isOpen]);
+    }, [isOpen, initialName]);
 
     useEffect(() => {
         if (form.bodyPart && musclesAll) {
@@ -654,6 +655,7 @@ const UnifiedRoutineBuilder = ({
     routine, setRoutine,
     workoutDate, setWorkoutDate,
     description, setDescription,
+    routineName, setRoutineName,
     bodyParts, muscles, exercises, trainings,
     exerciseCart, setExerciseCart,
     handleSubmit,
@@ -669,6 +671,25 @@ const UnifiedRoutineBuilder = ({
     const [searchQuery, setSearchQuery] = useState('');
     const [isGeneratorOpen, setIsGeneratorOpen] = useState(false);
     const [isAddExerciseOpen, setIsAddExerciseOpen] = useState(false);
+    const [newExerciseName, setNewExerciseName] = useState('');
+    const [viewMode, setViewMode] = useState('builder');
+
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem('fitmate.routineBuilder.view');
+            if (saved === 'sheet' || saved === 'builder') setViewMode(saved);
+        } catch (e) { /* storage unavailable */ }
+    }, []);
+
+    const changeViewMode = (mode) => {
+        setViewMode(mode);
+        try { localStorage.setItem('fitmate.routineBuilder.view', mode); } catch (e) { /* storage unavailable */ }
+    };
+
+    const openAddExercise = (name = '') => {
+        setNewExerciseName(name);
+        setIsAddExerciseOpen(true);
+    };
     const [historyPanel, setHistoryPanel] = useState({ open: false, exercise: null, data: [], loading: false });
 
     const openHistory = async (exerciseName) => {
@@ -683,6 +704,16 @@ const UnifiedRoutineBuilder = ({
     };
 
     const addToCart = (exercise) => {
+        // An exercise appears once per routine; picking it again adds a set to the existing one.
+        const existingIdx = exerciseCart.findIndex(item => item.refId && item.refId === exercise.refId);
+        if (existingIdx >= 0) {
+            setExerciseCart(prev => prev.map((item, i) => {
+                if (i !== existingIdx) return item;
+                const last = item.sets[item.sets.length - 1] || { weight: '', reps: '', unit: 'REPS' };
+                return { ...item, sets: [...item.sets, { ...last, id: Date.now() + Math.random(), completed: false }] };
+            }));
+            return;
+        }
         const exerciseUnit = exercise.unit || 'reps';
         let defaultSetUnit = 'REPS';
         if (exerciseUnit === 'weight') defaultSetUnit = 'KG';
@@ -746,6 +777,7 @@ const UnifiedRoutineBuilder = ({
                     refId: drill.exercise.refId,
                     bodyPart: drill.exercise.bodyPart?.name,
                     muscle: drill.muscle?.name || drill.exercise.targetMuscles?.[0]?.name,
+                    exerciseUnit: drill.exercise.unit || 'reps',
                     sets: Array.from({ length: 3 }, (_, i) => ({
                         id: Date.now() + Math.random() + i,
                         weight: drill.measurement || '',
@@ -797,12 +829,23 @@ const UnifiedRoutineBuilder = ({
                         <Calendar size={16} className="text-gray-400" />
                         <input type="date" value={workoutDate} onChange={(e) => setWorkoutDate(e.target.value)} className="border-none bg-transparent p-0 text-sm font-medium text-gray-600 focus:ring-0 max-w-[130px]" />
                     </div>
+                    <div className="flex items-center gap-2 flex-1 max-w-xs">
+                        <input placeholder="Routine Name (e.g. Push Day + 5K Run)" value={routineName} onChange={(e) => setRoutineName(e.target.value)} className="w-full text-sm font-semibold border-gray-200 rounded-lg focus:border-blue-500 focus:ring-blue-500" />
+                    </div>
                     <div className="flex items-center gap-2 flex-1 max-w-md">
-                        <input placeholder="Routine Description (e.g. Legs Push Day)" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full text-sm border-gray-200 rounded-lg focus:border-blue-500 focus:ring-blue-500" />
+                        <input placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full text-sm border-gray-200 rounded-lg focus:border-blue-500 focus:ring-blue-500" />
                     </div>
                 </div>
 
                 <div className="flex items-center gap-3">
+                    <div className="flex bg-gray-100 p-1 rounded-xl">
+                        {[{ key: 'builder', label: 'Builder', Icon: LayoutGrid }, { key: 'sheet', label: 'Sheet', Icon: Table2 }].map(({ key, label, Icon }) => (
+                            <button key={key} onClick={() => changeViewMode(key)}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${viewMode === key ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+                                <Icon size={14} /> {label}
+                            </button>
+                        ))}
+                    </div>
                     <button onClick={() => setIsGeneratorOpen(true)} className="flex items-center gap-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white px-5 py-2.5 rounded-xl font-bold transition-all shadow-md active:scale-95">
                         <Sparkles size={18} /> Generate Workout
                     </button>
@@ -815,6 +858,15 @@ const UnifiedRoutineBuilder = ({
                 </div>
             </header>
 
+            {viewMode === 'sheet' ? (
+                <RoutineSheet
+                    exerciseCart={exerciseCart}
+                    setExerciseCart={setExerciseCart}
+                    exercises={exercises}
+                    trainingName={routine.training?.name}
+                    onCreateExercise={openAddExercise}
+                />
+            ) : (
             <div className="flex-1 grid grid-cols-12 overflow-hidden">
                 {/* Explorer */}
                 <div className="col-span-4 border-r border-gray-200 bg-white flex flex-col overflow-hidden">
@@ -822,7 +874,7 @@ const UnifiedRoutineBuilder = ({
                         <div className="flex items-center justify-between">
                             <span className="text-xs font-black text-gray-400 uppercase tracking-widest">Exercise Library</span>
                             <button
-                                onClick={() => setIsAddExerciseOpen(true)}
+                                onClick={() => openAddExercise()}
                                 className="flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 hover:bg-blue-50 px-2.5 py-1.5 rounded-lg transition-colors"
                             >
                                 <Plus size={13} /> New Exercise
@@ -858,7 +910,7 @@ const UnifiedRoutineBuilder = ({
                                             <Dumbbell size={32} className="text-gray-200" />
                                             <p className="text-sm text-gray-400">No exercises found.</p>
                                             <button
-                                                onClick={() => setIsAddExerciseOpen(true)}
+                                                onClick={() => openAddExercise()}
                                                 className="flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-xl transition-colors"
                                             >
                                                 <Plus size={13} />
@@ -1025,6 +1077,7 @@ const UnifiedRoutineBuilder = ({
                     )}
                 </div>
             </div>
+            )}
 
             {showSuccess && <SuccessNotification message={successMessage} onClose={() => setShowSuccess(false)} />}
             <HistoryPanel isOpen={historyPanel.open} onClose={() => setHistoryPanel(prev => ({ ...prev, open: false }))} exerciseName={historyPanel.exercise} historyData={historyPanel.data} loading={historyPanel.loading} />
@@ -1036,6 +1089,7 @@ const UnifiedRoutineBuilder = ({
                 trainings={trainings}
                 bodyParts={bodyParts}
                 musclesAll={muscles}
+                initialName={newExerciseName}
             />
         </div>
     );
@@ -1046,6 +1100,7 @@ const FitmateMakeRoutine = () => {
     const [routine, setRoutine] = useState({ training: { name: '' }, description: '', workoutDate: new Date().toISOString().split('T')[0], drills: [] });
     const [workoutDate, setWorkoutDate] = useState(new Date().toISOString().split('T')[0]);
     const [description, setDescription] = useState('');
+    const [routineName, setRoutineName] = useState('');
     const [exerciseCart, setExerciseCart] = useState([]);
     const [showSuccess, setShowSuccess] = useState(false);
     const [successMessage, setSuccessMessage] = useState('');
@@ -1125,14 +1180,18 @@ const FitmateMakeRoutine = () => {
 
     const handleSubmit = async () => {
         if (!routine.training?.name || exerciseCart.length === 0) return alert("Please finish setup.");
+        const unresolved = exerciseCart.filter(ex => !ex.refId).map(ex => ex.exercise);
+        if (unresolved.length > 0) {
+            return alert(`These exercises are not in your library yet:\n\n${unresolved.join('\n')}\n\nPick a match from the suggestions or create them first.`);
+        }
         const drills = [];
         exerciseCart.forEach(ex => {
             ex.sets.forEach(set => {
-                drills.push({ exercise: { name: ex.exercise }, muscle: { name: ex.muscle || 'General' }, measurementUnit: 'Weight', measurement: Number(set.weight) || 0, unit: set.unit, repetition: Number(set.reps) || 0, notes: ex.notes || '' });
+                drills.push({ exercise: { name: ex.exercise, refId: ex.refId }, muscle: { name: ex.muscle || 'General' }, measurementUnit: 'Weight', measurement: Number(set.weight) || 0, unit: set.unit, repetition: Number(set.reps) || 0, notes: ex.notes || '' });
             });
         });
         try {
-            await fitmateService.createRoutine({ ...routine, workoutDate, description, drills, username: user?.username });
+            await fitmateService.createRoutine({ ...routine, name: routineName.trim() || null, workoutDate, description, drills, username: user?.username });
             setSuccessMessage("Routine created successfully!");
             setShowSuccess(true);
             setTimeout(() => setShowSuccess(false), 5000);
@@ -1144,6 +1203,7 @@ const FitmateMakeRoutine = () => {
             routine={routine} setRoutine={setRoutine}
             workoutDate={workoutDate} setWorkoutDate={setWorkoutDate}
             description={description} setDescription={setDescription}
+            routineName={routineName} setRoutineName={setRoutineName}
             bodyParts={bodyParts} muscles={muscles} exercises={exercises} trainings={trainings}
             exerciseCart={exerciseCart} setExerciseCart={setExerciseCart}
             handleSubmit={handleSubmit}

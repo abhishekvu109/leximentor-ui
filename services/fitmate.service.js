@@ -29,6 +29,9 @@ const fitmateService = {
     updateRoutine: (payload) => {
         return apiClient.put(`${ENDPOINTS.FITMATE.ROUTINES}/routine`, payload);
     },
+    duplicateRoutine: (refId, overrides = {}) => {
+        return apiClient.post(`${ENDPOINTS.FITMATE.ROUTINES}/routine/${refId}/duplicate`, overrides);
+    },
     deleteRoutine: (refId) => {
         return apiClient.delete(`${ENDPOINTS.FITMATE.ROUTINES}/routine`, { data: [{ refId }] });
     },

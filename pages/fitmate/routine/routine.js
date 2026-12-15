@@ -1,14 +1,100 @@
 
 import Layout from "@/components/layout/Layout";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { useEffect, useState, useMemo } from "react";
 import fitmateService from "../../../services/fitmate.service";
 import {
     Calendar, CheckCircle, Clock, PlayCircle, Plus,
-    MoreHorizontal, Trash2, ChevronRight, ChevronLeft, ChevronsLeft, ChevronsRight, Dumbbell, Filter
+    MoreHorizontal, Trash2, ChevronRight, ChevronLeft, ChevronsLeft, ChevronsRight, Dumbbell, Filter,
+    Copy, X, Loader2, Pen
 } from "lucide-react";
+import ToastContainer from "@/components/common/ToastContainer";
+import { useToast } from "@/hooks/useToast";
+import { routineDisplayName } from "../../../utils/routineName";
 
-const RoutineCard = ({ routine, onDelete }) => {
+// Local yyyy-MM-dd (toISOString would shift to UTC and can land on the wrong day).
+const todayLocal = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const DuplicateRoutineModal = ({ routine, onClose, onDuplicate }) => {
+    const [workoutDate, setWorkoutDate] = useState(todayLocal());
+    const [name, setName] = useState(routine?.name || '');
+    const [description, setDescription] = useState(routine?.description || '');
+    const [submitting, setSubmitting] = useState(null);
+
+    useEffect(() => {
+        setWorkoutDate(todayLocal());
+        setName(routine?.name || '');
+        setDescription(routine?.description || '');
+        setSubmitting(null);
+    }, [routine]);
+
+    if (!routine) return null;
+
+    const exerciseCount = new Set((routine.drills || []).map(d => d.exercise?.refId)).size;
+    const setCount = routine.drills?.length || 0;
+
+    const submit = async (openEditor) => {
+        setSubmitting(openEditor ? 'edit' : 'plain');
+        try {
+            await onDuplicate(routine, { workoutDate, name, description }, openEditor);
+        } finally {
+            setSubmitting(null);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onClose} />
+            <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+                <div className="p-6 border-b border-gray-100 flex justify-between items-start">
+                    <div>
+                        <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2"><Copy size={18} className="text-blue-600" /> Duplicate Routine</h2>
+                        <p className="text-sm text-gray-400 mt-1">
+                            Copies {exerciseCount} exercise{exerciseCount === 1 ? '' : 's'} / {setCount} set{setCount === 1 ? '' : 's'} with the same weights and reps.
+                        </p>
+                    </div>
+                    <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 rounded-xl hover:bg-gray-100"><X size={20} /></button>
+                </div>
+
+                <div className="p-6 space-y-4">
+                    <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Name</label>
+                        <input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Push Day + 5K Run"
+                            className="w-full rounded-xl border-gray-200 focus:border-blue-500 focus:ring-blue-500 text-sm font-semibold" />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Workout Date</label>
+                        <input type="date" value={workoutDate} onChange={e => setWorkoutDate(e.target.value)}
+                            className="w-full rounded-xl border-gray-200 focus:border-blue-500 focus:ring-blue-500 text-sm" />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Description</label>
+                        <input value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. Push Day"
+                            className="w-full rounded-xl border-gray-200 focus:border-blue-500 focus:ring-blue-500 text-sm" />
+                    </div>
+                    <p className="text-xs text-gray-400">The copy starts as &quot;Not Started&quot;. You can change weights, reps and exercises afterwards.</p>
+                </div>
+
+                <div className="p-6 pt-0 flex gap-3">
+                    <button onClick={() => submit(false)} disabled={!!submitting || !workoutDate}
+                        className="flex-1 py-3 text-sm font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+                        {submitting === 'plain' ? <Loader2 size={16} className="animate-spin" /> : <Copy size={16} />} Duplicate
+                    </button>
+                    <button onClick={() => submit(true)} disabled={!!submitting || !workoutDate}
+                        className="flex-1 py-3 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-lg shadow-blue-200 transition-colors disabled:opacity-50 flex items-center justify-center gap-2">
+                        {submitting === 'edit' ? <Loader2 size={16} className="animate-spin" /> : <Pen size={16} />} Duplicate &amp; Edit
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const RoutineCard = ({ routine, onDelete, onDuplicate }) => {
     const statusColors = {
         'completed': 'bg-green-100 text-green-700',
         'in_progress': 'bg-blue-100 text-blue-700',
@@ -47,10 +133,12 @@ const RoutineCard = ({ routine, onDelete }) => {
                     </span>
                 </div>
                 <h3 className="text-lg font-bold text-gray-900 truncate">
-                    {routine.description || routine.training?.name || "Untitled Workout"}
+                    {routineDisplayName(routine)}
                 </h3>
-                <p className="text-sm text-gray-500 mt-1">
-                    {routine.key || `ID: ${routine.refId}`}
+                <p className="text-sm text-gray-500 mt-1 truncate">
+                    {routine.name?.trim() && routine.description?.trim()
+                        ? routine.description
+                        : `ID: ${routine.refId}`}
                 </p>
             </div>
 
@@ -61,6 +149,14 @@ const RoutineCard = ({ routine, onDelete }) => {
                         View Details
                     </button>
                 </Link>
+
+                <button
+                    onClick={() => onDuplicate(routine)}
+                    className="flex items-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-100 border border-blue-100 text-blue-600 rounded-xl text-sm font-medium transition-all justify-center"
+                    title="Duplicate this routine"
+                >
+                    <Copy size={16} /> Duplicate
+                </button>
 
                 <button
                     onClick={() => onDelete(routine)}
@@ -75,6 +171,9 @@ const RoutineCard = ({ routine, onDelete }) => {
 }
 
 const RoutineTimeline = () => {
+    const router = useRouter();
+    const toast = useToast();
+    const [duplicateSource, setDuplicateSource] = useState(null);
     const [routines, setRoutines] = useState([]);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState('all'); // all, completed, pending
@@ -133,6 +232,23 @@ const RoutineTimeline = () => {
         } catch (e) {
             console.error(e);
             alert("Failed to delete");
+        }
+    };
+
+    const handleDuplicate = async (routine, overrides, openEditor) => {
+        try {
+            const res = await fitmateService.duplicateRoutine(routine.refId, overrides);
+            const created = res?.data;
+            setDuplicateSource(null);
+            if (openEditor && created?.refId) {
+                router.push(`/fitmate/routine/routine-details/${created.refId}?edit=1`);
+                return;
+            }
+            toast.success(`Routine duplicated for ${overrides.workoutDate}.`);
+            if (currentPage === 1) loadRoutines(); else setCurrentPage(1);
+        } catch (e) {
+            console.error(e);
+            toast.error("Failed to duplicate routine. Please try again.");
         }
     };
 
@@ -198,7 +314,7 @@ const RoutineTimeline = () => {
                 ) : (
                     <>
                         {sortedRoutines.map((routine, i) => (
-                            <RoutineCard key={i} routine={routine} onDelete={handleDelete} />
+                            <RoutineCard key={routine.refId || i} routine={routine} onDelete={handleDelete} onDuplicate={setDuplicateSource} />
                         ))}
 
                         {/* Pagination Controls */}
@@ -276,6 +392,9 @@ const RoutineTimeline = () => {
                     </>
                 )}
             </div>
+
+            <DuplicateRoutineModal routine={duplicateSource} onClose={() => setDuplicateSource(null)} onDuplicate={handleDuplicate} />
+            <ToastContainer toasts={toast.toasts} onRemoveToast={toast.removeToast} />
         </div>
     );
 };
