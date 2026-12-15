@@ -13,6 +13,8 @@ import { exportToExcel, exportToPDF } from "../../../../utils/exportRoutine";
 import ToastContainer from "@/components/common/ToastContainer";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useToast } from "@/hooks/useToast";
+import RoutineEditor, { toDraft, draftToPayload, newDrillsFor } from "@/components/fitmate/RoutineEditor";
+import { routineDisplayName } from "../../../../utils/routineName";
 
 // --- Components ---
 
@@ -498,6 +500,51 @@ const RoutineLogger = ({ initialData, bodyParts, muscles, exercises, trainings }
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [showExportMenu, setShowExportMenu] = useState(false);
     const [drillToDelete, setDrillToDelete] = useState(null);
+    const [isEditing, setIsEditing] = useState(false);
+    const [draft, setDraft] = useState(null);
+    const [isSaving, setIsSaving] = useState(false);
+
+    const startEditing = () => {
+        setDraft(toDraft(routine));
+        setIsEditing(true);
+    };
+
+    const cancelEditing = () => {
+        setIsEditing(false);
+        setDraft(null);
+    };
+
+    // Opened via "Duplicate & Edit" from the routine list.
+    useEffect(() => {
+        if (router.query.edit === '1' && routine && !isEditing) {
+            startEditing();
+            const { edit, ...rest } = router.query;
+            router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+        }
+    }, [router.query.edit]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const saveEdits = async () => {
+        if (!draft.workoutDate) return toast.error("Please pick a workout date.");
+        if (draft.drills.length === 0 && !confirm("This will remove every exercise from the routine. Continue?")) return;
+        setIsSaving(true);
+        try {
+            await fitmateService.updateRoutine(draftToPayload(routine.refId, draft));
+            const refreshed = await fitmateService.getRoutine(routine.refId);
+            if (refreshed?.data) setRoutine(refreshed.data);
+            setIsEditing(false);
+            setDraft(null);
+            toast.success("Routine updated.");
+        } catch (e) {
+            console.error(e);
+            toast.error("Failed to save changes. Please try again.");
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const addExerciseToDraft = (exercise, numSets = 3) => {
+        setDraft(prev => ({ ...prev, drills: [...prev.drills, ...newDrillsFor(exercise, numSets)] }));
+    };
 
     // Status Logic
     const status = (routine?.status || 'not_started').toLowerCase();
@@ -627,15 +674,34 @@ const RoutineLogger = ({ initialData, bodyParts, muscles, exercises, trainings }
                         </span>
                     </div>
                     <h1 className="text-3xl font-bold text-gray-900 leading-tight">
-                        {routine.description || routine.training?.name || "Workout Session"}
+                        {routineDisplayName(routine)}
                     </h1>
+                    {routine.name?.trim() && routine.description?.trim() && (
+                        <p className="text-sm text-gray-500 mt-1">{routine.description}</p>
+                    )}
                     <p className="text-sm text-gray-400 mt-2 flex items-center gap-2">
                         <Calendar size={14} /> {new Date(routine.workoutDate).toLocaleDateString()}
                     </p>
                 </div>
 
                 {/* Main Action Buttons */}
+                {isEditing ? (
+                    <div className="flex-shrink-0 flex gap-3">
+                        <button onClick={cancelEditing} disabled={isSaving}
+                            className="flex items-center gap-2 px-5 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-2xl transition-all disabled:opacity-50">
+                            <X size={18} /> Cancel
+                        </button>
+                        <button onClick={saveEdits} disabled={isSaving}
+                            className="flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl shadow-lg shadow-blue-200 transition-all disabled:opacity-50">
+                            <Save size={18} /> {isSaving ? 'Saving...' : 'Save Changes'}
+                        </button>
+                    </div>
+                ) : (
                 <div className="flex-shrink-0 flex gap-3">
+                    <button onClick={startEditing}
+                        className="flex items-center gap-2 px-4 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-2xl transition-all">
+                        <Pen size={18} /> Edit
+                    </button>
                     {/* Export Menu */}
                     <div className="relative export-menu-container">
                         <button
@@ -703,8 +769,37 @@ const RoutineLogger = ({ initialData, bodyParts, muscles, exercises, trainings }
                         </div>
                     )}
                 </div>
+                )}
             </div>
 
+            {isEditing ? (
+                <>
+                    <div className="flex justify-between items-center">
+                        <h2 className="text-xl font-black text-gray-800 uppercase tracking-tight">Edit Routine</h2>
+                        <span className="text-xs font-bold text-gray-400">Changes are saved only when you click Save Changes</span>
+                    </div>
+                    <RoutineEditor
+                        draft={draft}
+                        setDraft={setDraft}
+                        exercises={exercises}
+                        trainingName={routine.training?.name}
+                        onBrowse={() => setIsAddModalOpen(true)}
+                    />
+                    <div className="sticky bottom-4 z-20 flex justify-end">
+                        <div className="flex gap-3 bg-white/90 backdrop-blur-md border border-gray-100 shadow-xl rounded-2xl p-2">
+                            <button onClick={cancelEditing} disabled={isSaving}
+                                className="px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors disabled:opacity-50">
+                                Cancel
+                            </button>
+                            <button onClick={saveEdits} disabled={isSaving}
+                                className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-md transition-colors disabled:opacity-50">
+                                <Save size={16} /> {isSaving ? 'Saving...' : 'Save Changes'}
+                            </button>
+                        </div>
+                    </div>
+                </>
+            ) : (
+            <>
             {/* Drills Section Header */}
             <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-black text-gray-800 uppercase tracking-tight">Routine Drills</h2>
@@ -768,6 +863,8 @@ const RoutineLogger = ({ initialData, bodyParts, muscles, exercises, trainings }
                     )}
                 </div>
             </div>
+            </>
+            )}
 
             <CompletionModal
                 isOpen={isCompleteModalOpen}
@@ -778,7 +875,7 @@ const RoutineLogger = ({ initialData, bodyParts, muscles, exercises, trainings }
             <AddExerciseModal
                 isOpen={isAddModalOpen}
                 onClose={() => setIsAddModalOpen(false)}
-                onAdd={handleAddExercise}
+                onAdd={isEditing ? addExerciseToDraft : handleAddExercise}
                 bodyParts={bodyParts}
                 muscles={muscles}
                 exercises={exercises}

@@ -26,7 +26,9 @@ import {
     Shield,
     Zap,
     Activity,
-    List
+    List,
+    Table2,
+    Copy
 } from "lucide-react";
 import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -36,6 +38,8 @@ import householdService from "../../../services/household.service";
 import userService from "../../../services/user.service";
 import categoryService from "../../../services/category.service";
 import { useAuth } from "../../../context/AuthContext";
+import ExpenseSheet from "@/components/cashflow/ExpenseSheet";
+import CopyBudgetsModal, { budgetYearMonth } from "@/components/cashflow/CopyBudgetsModal";
 
 const COLORS = ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
 
@@ -2289,9 +2293,38 @@ const DepositsTab = ({ deposits, onAddClick, onEditClick, onDeleteClick, selecte
     );
 };
 
-const BudgetsTab = ({ budgets, household, onAddClick, onEditClick, onDeleteClick }) => {
+const BudgetsTab = ({ budgets, household, onAddClick, onEditClick, onDeleteClick, onRefresh }) => {
     const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
     const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+    const [isCopyOpen, setIsCopyOpen] = useState(false);
+    const [copyNotice, setCopyNotice] = useState("");
+
+    useEffect(() => {
+        if (!copyNotice) return;
+        const t = setTimeout(() => setCopyNotice(""), 6000);
+        return () => clearTimeout(t);
+    }, [copyNotice]);
+
+    const handleCopied = (result, source) => {
+        const created = result?.created || 0;
+        const updated = result?.updated || 0;
+        const skipped = result?.skipped || 0;
+        const parts = [`${created} copied`];
+        if (updated) parts.push(`${updated} replaced`);
+        if (skipped) parts.push(`${skipped} skipped (already set)`);
+        setCopyNotice(`Budgets from ${months[source.month - 1]} ${source.year}: ${parts.join(", ")}.`);
+        onRefresh?.();
+    };
+
+    // Month before the selected one, for the empty-state shortcut.
+    const previousPeriod = (() => {
+        const m = parseInt(selectedMonth), y = parseInt(selectedYear);
+        return m === 1 ? { month: 12, year: y - 1 } : { month: m - 1, year: y };
+    })();
+    const hasPreviousBudgets = (budgets || []).some(b => {
+        const ym = budgetYearMonth(b);
+        return ym && (ym.year < parseInt(selectedYear) || (ym.year === parseInt(selectedYear) && ym.month < parseInt(selectedMonth)));
+    });
     const currency = household?.currency || 'INR';
 
     const months = [
@@ -2374,6 +2407,13 @@ const BudgetsTab = ({ budgets, household, onAddClick, onEditClick, onDeleteClick
                     </div>
 
                     <button
+                        onClick={() => setIsCopyOpen(true)}
+                        className="flex items-center justify-center gap-2 bg-white dark:bg-gray-800 text-indigo-600 border border-indigo-100 dark:border-gray-700 px-5 py-3 rounded-2xl font-bold text-sm hover:bg-indigo-50 dark:hover:bg-gray-700 transition-all w-full sm:w-auto"
+                        title="Copy budgets from another month into the selected month"
+                    >
+                        <Copy size={18} /> Copy Budgets
+                    </button>
+                    <button
                         onClick={onAddClick}
                         className="flex items-center justify-center gap-2 bg-indigo-600 text-white px-6 py-3 rounded-2xl font-bold text-sm hover:bg-indigo-700 shadow-lg shadow-indigo-100 transition-all w-full sm:w-auto"
                     >
@@ -2381,6 +2421,11 @@ const BudgetsTab = ({ budgets, household, onAddClick, onEditClick, onDeleteClick
                     </button>
                 </div>
             </div>
+            {copyNotice && (
+                <div className="flex items-center gap-2 px-4 py-3 bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-800 text-green-700 dark:text-green-400 text-xs font-bold rounded-2xl">
+                    <CheckCircle2 size={16} /> {copyNotice}
+                </div>
+            )}
             <div className="bg-white dark:bg-gray-800 rounded-3xl border border-gray-100 dark:border-gray-700 overflow-hidden shadow-sm overflow-x-auto">
                 {enrichedBudgets?.length > 0 ? (
                     <table className="w-full text-left min-w-[700px]">
@@ -2443,10 +2488,29 @@ const BudgetsTab = ({ budgets, household, onAddClick, onEditClick, onDeleteClick
                 ) : (
                     <div className="p-20 text-center flex flex-col items-center justify-center">
                         <TrendingUp size={48} className="text-gray-100 dark:text-gray-800 mb-4" />
-                        <p className="text-gray-400 font-bold uppercase text-xs tracking-widest">No active budgets for this household.</p>
+                        <p className="text-gray-400 font-bold uppercase text-xs tracking-widest">No budgets for {months[parseInt(selectedMonth) - 1]} {selectedYear}.</p>
+                        {hasPreviousBudgets && (
+                            <button
+                                onClick={() => setIsCopyOpen(true)}
+                                className="mt-5 flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-2xl font-bold text-sm shadow-lg shadow-indigo-100 dark:shadow-none transition-all active:scale-95"
+                            >
+                                <Copy size={16} /> Copy from {months[previousPeriod.month - 1]}
+                            </button>
+                        )}
                     </div>
                 )}
             </div>
+
+            <CopyBudgetsModal
+                isOpen={isCopyOpen}
+                onClose={() => setIsCopyOpen(false)}
+                onDone={handleCopied}
+                budgets={budgets || []}
+                householdRefId={household?.refId}
+                currency={currency}
+                targetMonth={selectedMonth}
+                targetYear={selectedYear}
+            />
         </div>
     );
 };
@@ -2844,6 +2908,7 @@ const HouseholdDetailsLogic = () => {
     const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
     const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
     const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+    const [isExpenseSheetOpen, setIsExpenseSheetOpen] = useState(false);
     const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
     const [isEditBudgetModalOpen, setIsEditBudgetModalOpen] = useState(false);
     const [isDeleteBudgetModalOpen, setIsDeleteBudgetModalOpen] = useState(false);
@@ -3092,6 +3157,13 @@ const HouseholdDetailsLogic = () => {
                         <Settings size={22} />
                     </button>
                     <button
+                        onClick={() => setIsExpenseSheetOpen(true)}
+                        className="flex-[2] md:flex-none flex items-center justify-center gap-2 bg-white dark:bg-gray-800 hover:bg-indigo-50 dark:hover:bg-gray-700 text-indigo-600 border border-indigo-100 dark:border-gray-700 px-5 py-3 rounded-xl font-bold transition-all active:scale-95"
+                        title="Add many expenses at once in a sheet"
+                    >
+                        <Table2 size={20} /> Bulk Add
+                    </button>
+                    <button
                         onClick={() => setIsExpenseModalOpen(true)}
                         className="flex-[3] md:flex-none flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-indigo-100 dark:shadow-none transition-all active:scale-95"
                     >
@@ -3151,6 +3223,7 @@ const HouseholdDetailsLogic = () => {
                         onAddClick={() => setIsBudgetModalOpen(true)}
                         onEditClick={handleEditBudget}
                         onDeleteClick={handleDeleteBudget}
+                        onRefresh={fetchHouseholdDetails}
                     />
                 )}
                 {activeTab === "logs" && (
@@ -3184,6 +3257,15 @@ const HouseholdDetailsLogic = () => {
                 onSuccess={fetchHouseholdDetails}
                 householdRefId={id}
                 categories={categories}
+            />
+
+            <ExpenseSheet
+                isOpen={isExpenseSheetOpen}
+                onClose={() => setIsExpenseSheetOpen(false)}
+                onSuccess={fetchHouseholdDetails}
+                householdRefId={id}
+                categories={categories}
+                currency={household.currency}
             />
 
             <EditBudgetModal

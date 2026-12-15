@@ -2,10 +2,10 @@
 const nextConfig = {
     output: "standalone",
     async rewrites() {
-        return [
+        return [      
             // {
-            //     source: '/api/cashflow/:path*',
-            //     destination: 'http://localhost:1515/api/cashflow/:path*',
+            //     source: '/api/fitmate/:path*',
+            //     destination: 'http://localhost:9393/api/fitmate/:path*',
             // },
             {
                 source: '/api/:path*',
