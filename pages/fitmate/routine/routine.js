@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import ToastContainer from "@/components/common/ToastContainer";
 import { useToast } from "@/hooks/useToast";
+import { useAuth } from "../../../context/AuthContext";
 import { routineDisplayName } from "../../../utils/routineName";
 
 // Local yyyy-MM-dd (toISOString would shift to UTC and can land on the wrong day).
@@ -173,6 +174,7 @@ const RoutineCard = ({ routine, onDelete, onDuplicate }) => {
 const RoutineTimeline = () => {
     const router = useRouter();
     const toast = useToast();
+    const { user } = useAuth();
     const [duplicateSource, setDuplicateSource] = useState(null);
     const [routines, setRoutines] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -235,16 +237,36 @@ const RoutineTimeline = () => {
         }
     };
 
+    // The create endpoint may not echo the new routine back; find it as the newest routine on
+    // the chosen date that isn't the source.
+    const findCreatedRoutineRefId = async (sourceRefId, workoutDate) => {
+        try {
+            const res = await fitmateService.getRoutines(0, 50);
+            const list = res?.data?.content || (Array.isArray(res?.data) ? res.data : []);
+            const candidates = list.filter(r => r.refId !== sourceRefId && (r.workoutDate || '').substring(0, 10) === workoutDate);
+            if (candidates.length === 0) return null;
+            const newest = candidates.reduce((a, b) => (new Date(b.createdAt || 0) > new Date(a.createdAt || 0) ? b : a));
+            return newest.refId;
+        } catch (e) {
+            console.error(e);
+            return null;
+        }
+    };
+
     const handleDuplicate = async (routine, overrides, openEditor) => {
         try {
-            const res = await fitmateService.duplicateRoutine(routine.refId, overrides);
-            const created = res?.data;
+            const res = await fitmateService.duplicateRoutine(routine.refId, overrides, user?.username);
             setDuplicateSource(null);
-            if (openEditor && created?.refId) {
-                router.push(`/fitmate/routine/routine-details/${created.refId}?edit=1`);
-                return;
+            if (openEditor) {
+                const newRefId = res?.data?.refId || res?.data?.data?.refId || await findCreatedRoutineRefId(routine.refId, overrides.workoutDate);
+                if (newRefId) {
+                    router.push(`/fitmate/routine/routine-details/${newRefId}?edit=1`);
+                    return;
+                }
+                toast.info(`Routine duplicated for ${overrides.workoutDate}, but the copy couldn't be opened automatically.`);
+            } else {
+                toast.success(`Routine duplicated for ${overrides.workoutDate}.`);
             }
-            toast.success(`Routine duplicated for ${overrides.workoutDate}.`);
             if (currentPage === 1) loadRoutines(); else setCurrentPage(1);
         } catch (e) {
             console.error(e);

@@ -29,8 +29,29 @@ const fitmateService = {
     updateRoutine: (payload) => {
         return apiClient.put(`${ENDPOINTS.FITMATE.ROUTINES}/routine`, payload);
     },
-    duplicateRoutine: (refId, overrides = {}) => {
-        return apiClient.post(`${ENDPOINTS.FITMATE.ROUTINES}/routine/${refId}/duplicate`, overrides);
+    // No server-side duplicate endpoint: read the source routine and create a fresh one
+    // with the same sets (weights, reps) on the new date.
+    duplicateRoutine: async (refId, overrides = {}, username) => {
+        const sourceRes = await apiClient.get(ENDPOINTS.FITMATE.ROUTINE(refId));
+        const source = sourceRes?.data || {};
+        const drills = (source.drills || []).map(d => ({
+            exercise: { refId: d.exercise?.refId, name: d.exercise?.name },
+            muscle: { name: d.muscle?.name || d.exercise?.targetMuscles?.[0]?.name || 'General' },
+            measurementUnit: d.measurementUnit || 'Weight',
+            measurement: Number(d.measurement) || 0,
+            unit: d.unit,
+            repetition: Number(d.repetition) || 0,
+            notes: d.notes || '',
+        }));
+        const payload = {
+            training: { name: source.training?.name || '' },
+            name: (overrides.name ?? source.name ?? '').trim() || null,
+            description: overrides.description ?? source.description ?? '',
+            workoutDate: overrides.workoutDate,
+            drills,
+            username,
+        };
+        return apiClient.post(`${ENDPOINTS.FITMATE.ROUTINES}/routine`, payload);
     },
     deleteRoutine: (refId) => {
         return apiClient.delete(`${ENDPOINTS.FITMATE.ROUTINES}/routine`, { data: [{ refId }] });
